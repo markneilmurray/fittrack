@@ -1,2 +1,5 @@
 .DS_Store
 .claude/settings.local.json
+
+# Customer data - never publish
+customer-success-engine/
