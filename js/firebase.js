@@ -130,9 +130,32 @@ If the photo doesn't show identifiable food, respond with exactly: {"error": "no
 
 // Takes base64 image data (no data: prefix) — never uploaded or stored,
 // just sent for this one estimate and discarded by the caller.
+// Runs a Gemini request with a hard timeout and one automatic retry when
+// Google reports it's overloaded (HTTP 429/503 "overloaded"/"UNAVAILABLE") —
+// those are usually momentary. Without the timeout a stalled request leaves
+// the UI spinning forever.
+const AI_TIMEOUT_MS = 25000;
+async function generateWithRetry(parts) {
+  const attempt = () =>
+    Promise.race([
+      getJsonModel().generateContent(parts),
+      new Promise((_, reject) =>
+        setTimeout(() => reject(new Error("The AI is busy right now (timed out) — try again in a minute")), AI_TIMEOUT_MS)
+      ),
+    ]);
+  try {
+    return await attempt();
+  } catch (err) {
+    if (/overloaded|UNAVAILABLE|\b503\b/i.test(err.message || "") && !/timed out/.test(err.message || "")) {
+      await new Promise((r) => setTimeout(r, 2000));
+      return attempt();
+    }
+    throw err;
+  }
+}
+
 export async function estimateMealFromPhoto(base64Data, mimeType) {
-  const model = getJsonModel();
-  const result = await model.generateContent([ESTIMATE_PROMPT, { inlineData: { mimeType, data: base64Data } }]);
+  const result = await generateWithRetry([ESTIMATE_PROMPT, { inlineData: { mimeType, data: base64Data } }]);
   const text = result.response.text();
   let parsed;
   try {
@@ -160,8 +183,7 @@ Food: `;
 
 // Looks up an estimate from a plain-text description (e.g. "bourbon biscuit").
 export async function estimateMealFromText(query) {
-  const model = getJsonModel();
-  const result = await model.generateContent(NAME_ESTIMATE_PROMPT + query);
+  const result = await generateWithRetry(NAME_ESTIMATE_PROMPT + query);
   const text = result.response.text();
   let parsed;
   try {
@@ -200,8 +222,7 @@ DATA:
 // (see insights.js) — nothing here is saved or sent anywhere beyond this
 // one request.
 export async function generateWeeklyInsights(summary) {
-  const model = getJsonModel();
-  const result = await model.generateContent(INSIGHTS_PROMPT_PREFIX + summary);
+  const result = await generateWithRetry(INSIGHTS_PROMPT_PREFIX + summary);
   const text = result.response.text();
   let parsed;
   try {
@@ -242,8 +263,7 @@ GOAL:
 // summary is the same plain-text data block insights.js builds. Nothing
 // here is saved or sent anywhere beyond this one request.
 export async function generateCoachReport(goalText, summary) {
-  const model = getJsonModel();
-  const result = await model.generateContent(`${COACH_PROMPT_PREFIX}${goalText}\n\nDATA:\n${summary}`);
+  const result = await generateWithRetry(`${COACH_PROMPT_PREFIX}${goalText}\n\nDATA:\n${summary}`);
   const text = result.response.text();
   let parsed;
   try {
