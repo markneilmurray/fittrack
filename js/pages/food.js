@@ -245,9 +245,16 @@ export function renderFood(main) {
       <button type="button" class="btn btn-primary btn-block" id="lookup-btn">${icons.sparkle} Look up calories for this</button>
       <p class="small faint mt-8 mb-12">Uses AI, nothing saved but the numbers. Rough guess — check the fields below.</p>
 
-      <button type="button" class="btn btn-secondary btn-block" id="ai-estimate-btn">${icons.camera} Estimate from a photo instead</button>
-      <input type="file" accept="image/*" id="ai-photo-input" style="display:none;" />
-      <p class="small faint mt-8 mb-12">Photo is sent once for the estimate and never saved anywhere.</p>
+      <div class="input-row">
+        <button type="button" class="btn btn-secondary btn-block" id="ai-camera-btn">${icons.camera} Take a photo</button>
+        <button type="button" class="btn btn-secondary btn-block" id="ai-library-btn">${icons.upload} Choose from library</button>
+      </div>
+      <!-- Two inputs on purpose: capture="environment" opens the camera
+           directly, while the plain one gives the photo library — one input
+           can't reliably offer both explicitly across iOS/Android. -->
+      <input type="file" accept="image/*" capture="environment" id="ai-camera-input" style="display:none;" />
+      <input type="file" accept="image/*" id="ai-library-input" style="display:none;" />
+      <p class="small faint mt-8 mb-12">Estimate calories from a photo of your meal. It's sent once for the estimate and never saved anywhere.</p>
 
       <div class="input-row">
         <div class="field"><label>Calories</label><input class="input" id="f-cal" type="number" min="0" inputmode="numeric" /></div>
@@ -364,16 +371,20 @@ export function renderFood(main) {
         }
       });
 
-      const aiBtn = card.querySelector("#ai-estimate-btn");
-      const aiInput = card.querySelector("#ai-photo-input");
-      const aiBtnLabel = aiBtn.innerHTML;
-      aiBtn.addEventListener("click", () => aiInput.click());
-      aiInput.addEventListener("change", async () => {
-        const file = aiInput.files[0];
-        aiInput.value = "";
+      const cameraBtn = card.querySelector("#ai-camera-btn");
+      const libraryBtn = card.querySelector("#ai-library-btn");
+      const cameraInput = card.querySelector("#ai-camera-input");
+      const libraryInput = card.querySelector("#ai-library-input");
+      const cameraBtnLabel = cameraBtn.innerHTML;
+      const libraryBtnLabel = libraryBtn.innerHTML;
+      cameraBtn.addEventListener("click", () => cameraInput.click());
+      libraryBtn.addEventListener("click", () => libraryInput.click());
+
+      async function estimateFromFile(file, activeBtn) {
         if (!file) return;
-        aiBtn.disabled = true;
-        aiBtn.innerHTML = `${icons.sparkle} Estimating…`;
+        cameraBtn.disabled = true;
+        libraryBtn.disabled = true;
+        activeBtn.innerHTML = `${icons.sparkle} Estimating…`;
         try {
           const compressed = await compressImage(file, 800, 0.7);
           const base64 = await blobToBase64(compressed);
@@ -395,12 +406,33 @@ export function renderFood(main) {
           toast("Estimate filled in — check it looks right", { type: "success" });
         } catch (err) {
           console.error(err);
-          toast(friendlyAiError(err, "Couldn't estimate that photo — try again or enter it manually"), { type: "danger" });
+          // compressImage rejects with a bare Event when the browser can't
+          // decode the file (e.g. an unsupported format) — no .message to show.
+          const unreadable = typeof Event !== "undefined" && err instanceof Event;
+          toast(
+            unreadable
+              ? "Couldn't read that photo — try a different one (JPEG or PNG works best)"
+              : friendlyAiError(err, "Couldn't estimate that photo — try again or enter it manually"),
+            { type: "danger" }
+          );
         } finally {
-          aiBtn.disabled = false;
-          aiBtn.innerHTML = aiBtnLabel;
+          cameraBtn.disabled = false;
+          libraryBtn.disabled = false;
+          cameraBtn.innerHTML = cameraBtnLabel;
+          libraryBtn.innerHTML = libraryBtnLabel;
         }
-      });
+      }
+
+      for (const [input, btn] of [
+        [cameraInput, cameraBtn],
+        [libraryInput, libraryBtn],
+      ]) {
+        input.addEventListener("change", () => {
+          const file = input.files[0];
+          input.value = "";
+          estimateFromFile(file, btn);
+        });
+      }
 
       card.querySelector("#save-food").addEventListener("click", async () => {
         const name = nameInput.value.trim();
