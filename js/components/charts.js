@@ -51,7 +51,7 @@ export function lineChart(points, { width = 600, height = 200, pad = 28, unit = 
   `;
 }
 
-export function barChart(bars, { width = 600, height = 180, pad = 24 } = {}) {
+export function barChart(bars, { width = 600, height = 180, pad = 24, showValues = false } = {}) {
   if (!bars.length) return `<div class="chart-empty">No data yet</div>`;
   const maxVal = Math.max(...bars.map((b) => b.value), 1);
   const bw = (width - pad * 2) / bars.length;
@@ -64,13 +64,24 @@ export function barChart(bars, { width = 600, height = 180, pad = 24 } = {}) {
       return `<rect x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${w.toFixed(1)}" height="${Math.max(h, 1).toFixed(1)}" rx="4" class="chart-bar ${b.className ?? ""}"><title>${b.label}: ${b.value}</title></rect>`;
     })
     .join("");
+  const fmt = (v) => (v >= 10000 ? `${Math.round(v / 1000)}k` : v >= 1000 ? `${(v / 1000).toFixed(1)}k` : `${v}`);
+  const values = showValues && bars.length <= 14
+    ? bars
+        .map((b, i) => {
+          if (!b.value) return "";
+          const h = (b.value / maxVal) * (height - pad * 2);
+          const x = pad + i * bw + bw / 2;
+          return `<text x="${x.toFixed(1)}" y="${(height - pad - h - 4).toFixed(1)}" class="chart-bar-label" text-anchor="middle">${fmt(b.value)}</text>`;
+        })
+        .join("")
+    : "";
   const labels = bars
     .map((b, i) => {
       const x = pad + i * bw + bw / 2;
       return `<text x="${x.toFixed(1)}" y="${height - 6}" class="chart-bar-label" text-anchor="middle">${b.label}</text>`;
     })
     .join("");
-  return `<svg viewBox="0 0 ${width} ${height}" class="chart-svg" preserveAspectRatio="xMidYMid meet">${rects}${labels}</svg>`;
+  return `<svg viewBox="0 0 ${width} ${height}" class="chart-svg" preserveAspectRatio="xMidYMid meet">${rects}${values}${labels}</svg>`;
 }
 
 export function ring({ value, max, size = 96, stroke = 10, label = "" }) {

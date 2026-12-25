@@ -129,6 +129,17 @@ route(
 );
 
 route(
+  "/progress",
+  requireProfile(async () => {
+    shell({ title: "Progress" });
+    const token = getNavToken();
+    const { renderProgress } = await import("./pages/progress.js");
+    if (!isCurrentNav(token)) return;
+    renderProgress(main);
+  })
+);
+
+route(
   "/history",
   requireProfile(async () => {
     shell({ title: "History" });

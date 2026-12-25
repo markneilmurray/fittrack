@@ -6,6 +6,7 @@ import { toast } from "../components/toast.js";
 import { escapeHtml, exerciseThumbHtml } from "../utils.js";
 import { createRestTimer } from "../components/restTimer.js";
 import { priorBest, e1rm, findPRs } from "../records.js";
+import { suggestNext } from "../progression.js";
 
 function exerciseOf(id) {
   return getAllExercises().find((e) => e.id === id);
@@ -68,6 +69,7 @@ export function renderActiveSession(main) {
     const ex = exerciseOf(e.exerciseId);
     const last = getLastPerformance(e.exerciseId);
     if (e.type === "strength") {
+      const hint = suggestNext(getData().sessions, e.exerciseId, e.targetReps, { unit, equipment: ex.equipment });
       return `
         <div class="session-ex-row" data-ex-card="${i}">
           <div class="session-ex-head">
@@ -77,6 +79,12 @@ export function renderActiveSession(main) {
               <div class="session-ex-sub">Target ${e.targetReps} reps</div>
               ${last ? `<div class="last-time-pill">${icons.flame} Last: ${last.weight} ${unit} × ${last.reps}</div>` : ""}
               ${prExercises.has(i) ? `<div class="pr-pill">🏆 New PR</div>` : ""}
+              ${
+                hint
+                  ? `<button type="button" class="hint-pill" data-hint="${i}" title="${escapeHtml(hint.reason)}">${hint.kind === "up" ? "⬆" : "➕"} Try ${hint.weight} ${unit} × ${hint.reps}</button>
+                     <div class="small faint" style="margin-top:3px;">${escapeHtml(hint.reason)}</div>`
+                  : ""
+              }
             </div>
           </div>
           <table class="set-table">
@@ -175,6 +183,28 @@ export function renderActiveSession(main) {
         const si = Number(input.dataset.set);
         draft.exercises[ei].sets[si][input.dataset.field] = input.value;
         persist();
+      })
+    );
+    main.querySelectorAll("[data-hint]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const ei = Number(btn.dataset.hint);
+        const exercise = draft.exercises[ei];
+        const hint = suggestNext(getData().sessions, exercise.exerciseId, exercise.targetReps, {
+          unit,
+          equipment: exerciseOf(exercise.exerciseId)?.equipment,
+        });
+        if (!hint) return;
+        exercise.sets.forEach((set, si) => {
+          if (set.done) return; // never overwrite a logged set
+          set.weight = String(hint.weight);
+          set.reps = String(hint.reps);
+          const w = main.querySelector(`[data-ex="${ei}"][data-set="${si}"][data-field="weight"]`);
+          const r = main.querySelector(`[data-ex="${ei}"][data-set="${si}"][data-field="reps"]`);
+          if (w) w.value = set.weight;
+          if (r) r.value = set.reps;
+        });
+        persist();
+        toast(`Filled in ${hint.weight} ${unit} × ${hint.reps}`, { type: "success" });
       })
     );
     main.querySelectorAll("[data-toggle-set]").forEach((btn) =>

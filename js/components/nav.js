@@ -27,6 +27,7 @@ const PARENT_TAB = {
   library: "train",
   session: "train",
   history: "train",
+  progress: "train",
   weight: "more",
   settings: "more",
 };

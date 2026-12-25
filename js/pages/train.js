@@ -66,6 +66,14 @@ export function renderTrain(main) {
       <button class="btn btn-secondary btn-block mt-12" id="custom-btn">${icons.plus} Custom session</button>
     </div>
 
+    <a href="#/progress" class="list-item section" style="text-decoration:none; color:inherit;">
+      <div class="list-item-body">
+        <div class="list-item-title">Progress &amp; charts</div>
+        <div class="list-item-sub">Lift progress, weekly volume, muscle balance, calories vs weight</div>
+      </div>
+      <span class="faint">${icons.chevronRight}</span>
+    </a>
+
     <div class="section">
       <div class="section-head">
         <div class="section-title">Exercise library</div>
