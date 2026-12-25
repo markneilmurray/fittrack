@@ -7,6 +7,7 @@ import {
   toggleFavorite,
   saveCustomTemplateFromDraft,
   addCustomExercise,
+  addExerciseFromDatabase,
   deleteCustomExercise,
 } from "../store.js";
 import { navigate } from "../router.js";
@@ -57,7 +58,7 @@ export function renderLibrary(main, query = {}) {
           ${ex.isCustom ? `<button class="fav-btn" style="left:8px; right:auto;" data-delete-ex="${ex.id}" title="Delete">${icons.trash}</button>` : ""}
         </div>
         <div class="ex-card-body">
-          <div class="ex-card-name">${escapeHtml(ex.name)}${ex.isCustom ? ` <span class="small faint">· Custom</span>` : ""}</div>
+          <div class="ex-card-name">${escapeHtml(ex.name)}${ex.isCustom && !ex.fromDatabase ? ` <span class="small faint">· Custom</span>` : ""}</div>
           <div class="ex-card-meta">${ex.groupLabel}${last ? ` · last ${last.weight ?? last.durationMin + "m"}${last.weight ? " " + getData().settings.unit : ""}` : ""}</div>
         </div>
       </div>
@@ -82,7 +83,8 @@ export function renderLibrary(main, query = {}) {
             : list.map(cardHtml).join("") || `<div class="empty-state" style="grid-column:1/-1;">No exercises match.</div>`
         }
       </div>
-      <button class="btn btn-secondary btn-block mt-16" id="add-custom-ex-btn">${icons.plus} Can't find it? Add a custom exercise</button>
+      <button class="btn btn-secondary btn-block mt-16" id="browse-db-btn">${icons.search} Browse 800+ more exercises</button>
+      <button class="btn btn-secondary btn-block mt-8" id="add-custom-ex-btn">${icons.plus} Can't find it? Add a custom exercise</button>
     `;
 
     document.getElementById("search").addEventListener("input", (e) => {
@@ -125,6 +127,84 @@ export function renderLibrary(main, query = {}) {
       })
     );
     document.getElementById("add-custom-ex-btn").addEventListener("click", openAddExerciseModal);
+    document.getElementById("browse-db-btn").addEventListener("click", openDatabaseModal);
+  }
+
+  // Search the full free-exercise-db (loaded on demand) and copy picks into
+  // the user's own library.
+  function openDatabaseModal() {
+    let dbSearch = search;
+    let dbGroup = activeGroup === "favorites" ? "all" : activeGroup;
+    let all = null;
+    const card = openModal(
+      `<div class="modal-title">Exercise database</div>
+       <div class="field" style="margin-bottom:10px;"><input class="input" id="db-q" placeholder="Search e.g. cable fly, lunge, kettlebell…" value="${escapeHtml(dbSearch)}" /></div>
+       <div class="chip-row" style="margin-bottom:10px;">${GROUPS.filter((g) => g.id !== "favorites")
+         .map((g) => `<div class="chip ${g.id === dbGroup ? "active" : ""}" data-db-group="${g.id}">${g.label}</div>`)
+         .join("")}</div>
+       <div id="db-list" class="stack"><p class="small faint">Loading…</p></div>
+       <div class="modal-actions" style="margin-top:12px;"><button class="btn btn-primary" data-close-modal>Done</button></div>`,
+      {}
+    );
+    const listEl = card.querySelector("#db-list");
+
+    async function render() {
+      if (!all) return;
+      const { searchExerciseDb } = await import("../exerciseDb.js");
+      const owned = new Set(getAllExercises().map((e) => e.id));
+      const results = searchExerciseDb(all, { query: dbSearch, group: dbGroup });
+      listEl.innerHTML = results.length
+        ? results
+            .map(
+              (ex) => `<div class="list-item" style="padding:8px 10px;">
+                ${exerciseThumbHtml({ images: ex.images, className: "session-ex-thumb", alt: ex.name, placeholderIcon: ex.category === "cardio" ? icons.heart : icons.dumbbell })}
+                <div class="list-item-body"><div class="list-item-title" style="font-size:13px;">${escapeHtml(ex.name)}</div>
+                <div class="list-item-sub">${ex.groupLabel} · ${titleCase(ex.equipment)}</div></div>
+                ${
+                  owned.has(ex.id)
+                    ? `<span class="small faint">In library</span>`
+                    : `<button class="btn btn-secondary btn-sm" data-db-add="${ex.id}">Add</button>`
+                }
+              </div>`
+            )
+            .join("")
+        : `<p class="small faint">Nothing matches — try a different word.</p>`;
+      listEl.querySelectorAll("[data-db-add]").forEach((btn) =>
+        btn.addEventListener("click", () => {
+          const ex = all.find((e) => e.id === btn.dataset.dbAdd);
+          if (!ex) return;
+          addExerciseFromDatabase(ex);
+          toast(`Added ${ex.name}`, { type: "success" });
+          if (picking) {
+            closeModal();
+            addToDraft(ex.id);
+            return;
+          }
+          render();
+        })
+      );
+    }
+
+    card.querySelector("#db-q").addEventListener("input", (e) => {
+      dbSearch = e.target.value;
+      render();
+    });
+    card.querySelectorAll("[data-db-group]").forEach((chip) =>
+      chip.addEventListener("click", () => {
+        dbGroup = chip.dataset.dbGroup;
+        card.querySelectorAll("[data-db-group]").forEach((c) => c.classList.toggle("active", c === chip));
+        render();
+      })
+    );
+    import("../exerciseDb.js")
+      .then((m) => m.loadExerciseDb())
+      .then((data) => {
+        all = data;
+        render();
+      })
+      .catch((err) => {
+        listEl.innerHTML = `<p class="small" style="color:var(--danger);">${escapeHtml(err.message)}</p>`;
+      });
   }
 
   function openAddExerciseModal() {

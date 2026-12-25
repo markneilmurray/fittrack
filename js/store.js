@@ -277,6 +277,20 @@ export function addCustomExercise({ name, group, groupLabel, category, equipment
   return entry;
 }
 
+// Copies an exercise picked from the full database (exerciseDb.js) into the
+// user's own library. Keeps its original id, so adding it twice is a no-op.
+export function addExerciseFromDatabase(ex) {
+  const d = ensureCache();
+  d.customExercises = d.customExercises || [];
+  if (EXERCISES.some((e) => e.id === ex.id)) return EXERCISES.find((e) => e.id === ex.id);
+  const existing = d.customExercises.find((e) => e.id === ex.id);
+  if (existing) return existing;
+  const entry = { ...ex, isCustom: true, fromDatabase: true };
+  d.customExercises.push(entry);
+  persist();
+  return entry;
+}
+
 export function deleteCustomExercise(id) {
   const d = ensureCache();
   d.customExercises = (d.customExercises || []).filter((e) => e.id !== id);

@@ -1,4 +1,4 @@
-const CACHE_VERSION = "fittrack-v36";
+const CACHE_VERSION = "fittrack-v38";
 const IMAGE_CACHE = "fittrack-images-v1";
 
 const PRECACHE_URLS = [
@@ -21,6 +21,7 @@ const PRECACHE_URLS = [
   "./js/insights.js",
   "./js/records.js",
   "./js/backup.js",
+  "./js/exerciseDb.js",
   "./js/aiError.js",
   "./js/openFoodFacts.js",
   "./js/components/charts.js",
