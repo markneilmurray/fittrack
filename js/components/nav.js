@@ -26,6 +26,7 @@ export function renderNav() {
 const PARENT_TAB = {
   library: "train",
   session: "train",
+  history: "train",
   weight: "more",
   settings: "more",
 };

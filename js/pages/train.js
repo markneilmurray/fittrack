@@ -4,6 +4,7 @@ import { navigate } from "../router.js";
 import { icons } from "../components/icons.js";
 import { confirmDialog } from "../components/modal.js";
 import { toast } from "../components/toast.js";
+import { openSessionEditor } from "../components/sessionEditor.js";
 import { formatDate, escapeHtml } from "../utils.js";
 
 const TYPE_BADGE = { cardio: "badge-cardio", strength: "badge-strength", mixed: "badge-muted" };
@@ -75,13 +76,13 @@ export function renderTrain(main) {
     ${
       recent.length
         ? `<div class="section">
-            <div class="section-title mb-8">Recent sessions</div>
+            <div class="section-head"><div class="section-title">Recent sessions</div><a href="#/history" class="section-link">See all</a></div>
             <div class="stack">
               ${recent
                 .map(
                   (s) => `
                 <div class="list-item">
-                  <div class="list-item-body">
+                  <div class="list-item-body" data-edit-session="${s.id}" style="cursor:pointer;">
                     <div class="list-item-title">${escapeHtml(s.name || "Session")}</div>
                     <div class="list-item-sub">${formatDate(s.date)} · ${s.exercises.length} exercises</div>
                   </div>
@@ -123,6 +124,9 @@ export function renderTrain(main) {
         renderTrain(main);
       }
     })
+  );
+  main.querySelectorAll("[data-edit-session]").forEach((el) =>
+    el.addEventListener("click", () => openSessionEditor(el.dataset.editSession, { onChange: () => renderTrain(main) }))
   );
   main.querySelectorAll("[data-repeat]").forEach((el) =>
     el.addEventListener("click", () => repeatSession(el.dataset.repeat))

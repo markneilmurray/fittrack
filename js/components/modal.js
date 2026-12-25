@@ -40,6 +40,9 @@ export function confirmDialog(message, { okLabel = "Delete", danger = true } = {
       closeModal();
       resolve(true);
     });
+    // Cancel (data-close-modal) already closes; also settle the promise so
+    // callers can react (before this it stayed pending forever).
+    card.querySelector("[data-close-modal]").addEventListener("click", () => resolve(false));
     backdrop.addEventListener(
       "click",
       (e) => {

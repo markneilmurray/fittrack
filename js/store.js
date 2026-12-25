@@ -353,39 +353,82 @@ export function saveCustomTemplateFromDraft(draft) {
 
 // ---- Sessions ----
 
-export function addSession(session) {
-  const d = ensureCache();
-  const full = { id: uid(), completedAt: new Date().toISOString(), ...session };
-  d.sessions.unshift(full);
-  // update last-performance cache for weight reminders
-  for (const ex of full.exercises || []) {
+// Records what the user did last for an exercise, so the next session can
+// show "Last: 60 kg × 8". Pulled out so editing/deleting a past session can
+// rebuild the whole cache from scratch (see rebuildLastPerformance).
+function applyPerformance(d, session) {
+  for (const ex of session.exercises || []) {
     if (ex.type === "strength") {
       const doneSets = (ex.sets || []).filter((s) => s.weight != null && s.weight !== "");
       if (doneSets.length) {
         const best = doneSets[doneSets.length - 1];
-        d.lastPerformance[ex.exerciseId] = {
-          weight: best.weight,
-          reps: best.reps,
-          date: full.date,
-        };
+        d.lastPerformance[ex.exerciseId] = { weight: best.weight, reps: best.reps, date: session.date };
       }
     } else if (ex.type === "cardio") {
       d.lastPerformance[ex.exerciseId] = {
         durationMin: ex.durationMin,
         distanceKm: ex.distanceKm,
-        date: full.date,
+        date: session.date,
       };
     }
   }
+}
+
+// Replays every session oldest -> newest, so the "last time" numbers always
+// reflect the most recent session by DATE (not by when it was entered) and
+// stay correct after a past session is edited or deleted.
+function rebuildLastPerformance(d) {
+  d.lastPerformance = {};
+  const ordered = [...d.sessions].sort(
+    (a, b) => (a.date || "").localeCompare(b.date || "") || (a.completedAt || "").localeCompare(b.completedAt || "")
+  );
+  for (const s of ordered) applyPerformance(d, s);
+}
+
+// A day with at least one session is a "workout" day; a day whose last
+// session was just deleted/moved loses the automatic mark (a manual "rest"
+// mark is left alone).
+function syncCalendarDay(d, date) {
+  if (!date) return;
+  if (d.sessions.some((s) => s.date === date)) d.calendar[date] = "workout";
+  else if (d.calendar[date] === "workout") delete d.calendar[date];
+}
+
+export function addSession(session) {
+  const d = ensureCache();
+  const full = { id: uid(), completedAt: new Date().toISOString(), ...session };
+  d.sessions.unshift(full);
+  applyPerformance(d, full);
   // mark calendar day as workout automatically
   d.calendar[full.date] = "workout";
   persist();
   return full;
 }
 
+export function getSession(id) {
+  return ensureCache().sessions.find((s) => s.id === id) || null;
+}
+
+// Edit a logged session (name, date, exercises/sets) after the fact.
+export function updateSession(id, patch) {
+  const d = ensureCache();
+  const s = d.sessions.find((x) => x.id === id);
+  if (!s) return null;
+  const oldDate = s.date;
+  Object.assign(s, patch);
+  rebuildLastPerformance(d);
+  syncCalendarDay(d, oldDate);
+  syncCalendarDay(d, s.date);
+  persist();
+  return s;
+}
+
 export function deleteSession(id) {
   const d = ensureCache();
+  const gone = d.sessions.find((s) => s.id === id);
   d.sessions = d.sessions.filter((s) => s.id !== id);
+  rebuildLastPerformance(d);
+  if (gone) syncCalendarDay(d, gone.date);
   persist();
 }
 

@@ -3,6 +3,7 @@ import { todayStr, daysInMonth } from "../utils.js";
 import { openModal, closeModal } from "../components/modal.js";
 import { icons } from "../components/icons.js";
 import { navigate } from "../router.js";
+import { openSessionEditor } from "../components/sessionEditor.js";
 import { escapeHtml } from "../utils.js";
 
 const DOW = ["M", "T", "W", "T", "F", "S", "S"];
@@ -110,7 +111,7 @@ export function renderCalendar(main) {
           ? `<div class="stack mb-12">
               ${sessions
                 .map(
-                  (s) => `<div class="list-item"><div class="list-item-body"><div class="list-item-title">${escapeHtml(s.name)}</div><div class="list-item-sub">${s.exercises.length} exercises</div></div></div>`
+                  (s) => `<div class="list-item" data-session="${s.id}" style="cursor:pointer;"><div class="list-item-body"><div class="list-item-title">${escapeHtml(s.name)}</div><div class="list-item-sub">${s.exercises.length} exercises · tap to view or edit</div></div></div>`
                 )
                 .join("")}
             </div>`
@@ -123,6 +124,9 @@ export function renderCalendar(main) {
       </div>
     `,
       { size: "modal-sm" }
+    );
+    card.querySelectorAll("[data-session]").forEach((row) =>
+      row.addEventListener("click", () => openSessionEditor(row.dataset.session, { onChange: draw }))
     );
     card.querySelectorAll("[data-set]").forEach((btn) =>
       btn.addEventListener("click", () => {

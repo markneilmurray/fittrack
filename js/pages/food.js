@@ -2,6 +2,7 @@ import {
   getData,
   addFoodEntry,
   deleteFoodEntry,
+  updateFoodEntry,
   setFoodEntryQuantity,
   getWaterCount,
   setWaterCount,
@@ -122,7 +123,7 @@ export function renderFood(main) {
                     const qty = e.quantity || 1;
                     return `
               <div class="list-item">
-                <div class="list-item-body">
+                <div class="list-item-body" data-edit-food="${e.id}" style="cursor:pointer;" title="Tap to edit">
                   <div class="list-item-title">${escapeHtml(e.name)}</div>
                   <div class="list-item-sub">${(e.calories || 0) * qty} kcal${e.time ? " · " + e.time : ""}</div>
                 </div>
@@ -222,6 +223,12 @@ export function renderFood(main) {
       setFruitVegCount(viewDate, fruitVegCount + 1);
       draw();
     });
+    main.querySelectorAll("[data-edit-food]").forEach((el) =>
+      el.addEventListener("click", () => {
+        const entry = entries.find((e) => e.id === el.dataset.editFood);
+        if (entry) openEditModal(entry);
+      })
+    );
     main.querySelectorAll("[data-delete]").forEach((btn) =>
       btn.addEventListener("click", async () => {
         const ok = await confirmDialog("Delete this entry?");
@@ -231,6 +238,51 @@ export function renderFood(main) {
         }
       })
     );
+  }
+
+  // Fix a logged entry after the fact: wrong calories, forgot to scale the
+  // portion, logged on the wrong day. Numbers are per unit; quantity multiplies.
+  function openEditModal(entry) {
+    const card = openModal(`
+      <div class="modal-title">Edit entry</div>
+      <div class="field"><label>Food / meal</label><input class="input" id="e-name" value="${escapeHtml(entry.name)}" /></div>
+      <div class="input-row">
+        <div class="field"><label>Calories (each)</label><input class="input" id="e-cal" type="number" min="0" inputmode="numeric" value="${entry.calories ?? ""}" /></div>
+        <div class="field"><label>Quantity</label><input class="input" id="e-qty" type="number" min="1" step="1" inputmode="numeric" value="${entry.quantity || 1}" /></div>
+      </div>
+      <div class="input-row">
+        <div class="field"><label>Protein (g)</label><input class="input" id="e-protein" type="number" min="0" value="${entry.protein ?? ""}" /></div>
+        <div class="field"><label>Carbs (g)</label><input class="input" id="e-carbs" type="number" min="0" value="${entry.carbs ?? ""}" /></div>
+        <div class="field"><label>Fat (g)</label><input class="input" id="e-fat" type="number" min="0" value="${entry.fat ?? ""}" /></div>
+      </div>
+      <div class="input-row">
+        <div class="field"><label>Date</label><input class="input" id="e-date" type="date" value="${entry.date}" /></div>
+        <div class="field"><label>Time</label><input class="input" id="e-time" type="time" value="${entry.time || ""}" /></div>
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" data-close-modal>Cancel</button>
+        <button class="btn btn-primary" id="e-save">Save</button>
+      </div>
+    `);
+    card.querySelector("#e-save").addEventListener("click", () => {
+      const name = card.querySelector("#e-name").value.trim();
+      if (!name) {
+        card.querySelector("#e-name").focus();
+        return;
+      }
+      updateFoodEntry(entry.id, {
+        name,
+        calories: card.querySelector("#e-cal").value || 0,
+        protein: card.querySelector("#e-protein").value || 0,
+        carbs: card.querySelector("#e-carbs").value || 0,
+        fat: card.querySelector("#e-fat").value || 0,
+        quantity: Math.max(1, Math.round(Number(card.querySelector("#e-qty").value) || 1)),
+        date: card.querySelector("#e-date").value || entry.date,
+        time: card.querySelector("#e-time").value,
+      });
+      closeModal();
+      draw();
+    });
   }
 
   function openAddModal() {

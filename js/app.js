@@ -129,6 +129,17 @@ route(
 );
 
 route(
+  "/history",
+  requireProfile(async () => {
+    shell({ title: "History" });
+    const token = getNavToken();
+    const { renderHistory } = await import("./pages/history.js");
+    if (!isCurrentNav(token)) return;
+    renderHistory(main);
+  })
+);
+
+route(
   "/food",
   requireProfile(async () => {
     shell({ title: "Food Log" });
