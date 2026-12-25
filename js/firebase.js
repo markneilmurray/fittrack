@@ -111,7 +111,10 @@ function getJsonModel() {
       // "-latest" alias so this doesn't go stale as Google rotates models
       // (a pinned version, e.g. gemini-2.0-flash, silently loses its free
       // quota once retired — that's what cost a lot of debugging here).
-      model: "gemini-flash-latest",
+      // The flash-lite alias rather than plain flash: on 2026-12-25 flash-latest
+      // was taking 25s+ per request (and timing out) while flash-lite answered
+      // in ~1s with equally usable JSON for food/insight estimates.
+      model: "gemini-flash-lite-latest",
       generationConfig: { responseMimeType: "application/json" },
     });
   }
