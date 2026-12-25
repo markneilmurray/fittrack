@@ -174,6 +174,14 @@ export function renderMore(main) {
       </div>
 
       <div class="section">
+        <div class="section-title mb-8">Import workouts</div>
+        <div class="card">
+          <button class="btn btn-secondary btn-block" id="import-workouts-btn">${icons.upload} Import from GPX, TCX or Apple Health</button>
+          <p class="small faint mt-8" style="margin-bottom:0;">Bring in runs, rides and swims recorded by a watch or app (Strava, Garmin and most fitness apps can export GPX/TCX). For Apple Health: Health app → profile picture → Export All Health Data, unzip it in Files, then choose <b>export.xml</b>. Files are read on this device only.</p>
+        </div>
+      </div>
+
+      <div class="section">
         <div class="section-title mb-8">Backup</div>
         <div class="card row" style="gap:8px;">
           <button class="btn btn-secondary btn-block" id="export-btn">${icons.download} Export data</button>
@@ -258,6 +266,10 @@ export function renderMore(main) {
         draw();
       })
     );
+    document.getElementById("import-workouts-btn").addEventListener("click", async () => {
+      const { openWorkoutImport } = await import("../components/workoutImport.js");
+      openWorkoutImport({ onDone: () => draw() });
+    });
     document.getElementById("export-btn").addEventListener("click", () => downloadBackup());
     const importInput = document.getElementById("import-input");
     document.getElementById("import-btn").addEventListener("click", () => importInput.click());
