@@ -244,6 +244,9 @@ export function renderFood(main) {
       </div>
       <button type="button" class="btn btn-primary btn-block" id="lookup-btn">${icons.sparkle} Look up calories for this</button>
       <p class="small faint mt-8 mb-12">Uses AI, nothing saved but the numbers. Rough guess — check the fields below.</p>
+      <button type="button" class="btn btn-secondary btn-block" id="db-search-btn">${icons.search} Search food database</button>
+      <p class="small faint mt-8 mb-12">No AI — searches Open Food Facts, best for packaged and branded foods.</p>
+      <div id="db-results" class="stack" style="gap:4px; margin-bottom:12px;"></div>
 
       <div class="input-row">
         <button type="button" class="btn btn-secondary btn-block" id="ai-camera-btn">${icons.camera} Take a photo</button>
@@ -365,10 +368,91 @@ export function renderFood(main) {
         } catch (err) {
           console.error(err);
           toast(friendlyAiError(err, "Couldn't look that up — try rewording or enter it manually"), { type: "danger" });
+          // AI is down/busy/limited: fall back to the free food database.
+          runDbSearch(query);
         } finally {
           lookupBtn.disabled = false;
           lookupBtn.innerHTML = lookupBtnLabel;
         }
+      });
+
+      // --- Open Food Facts database search (no AI) -----------------------
+      const dbBtn = card.querySelector("#db-search-btn");
+      const dbBtnLabel = dbBtn.innerHTML;
+      const dbResultsBox = card.querySelector("#db-results");
+
+      function renderDbResults(items) {
+        if (!items.length) {
+          dbResultsBox.innerHTML = `<p class="small faint">Nothing found in the food database — try different words, or use the AI lookup.</p>`;
+          return;
+        }
+        dbResultsBox.innerHTML = items
+          .map((it, i) => {
+            const main = it.perServing
+              ? `${it.perServing.calories} kcal per serving${it.servingLabel ? ` · ${escapeHtml(it.servingLabel)}` : ""}`
+              : `${it.per100.calories} kcal per 100g`;
+            const extra = it.perServing ? ` · ${it.per100.calories} kcal per 100g` : "";
+            return `
+          <div class="list-item" data-db="${i}" style="cursor:pointer; padding:8px 12px;">
+            <div class="list-item-body">
+              <div class="list-item-title" style="font-size:13px;">${escapeHtml(it.name)}${
+                it.brand ? ` <span class="faint">· ${escapeHtml(it.brand)}</span>` : ""
+              }</div>
+              <div class="list-item-sub">${main}${extra}</div>
+            </div>
+          </div>`;
+          })
+          .join("");
+        dbResultsBox.querySelectorAll("[data-db]").forEach((row) =>
+          row.addEventListener("click", () => {
+            const it = items[Number(row.dataset.db)];
+            const vals = it.perServing || it.per100;
+            const label = it.perServing ? it.servingLabel || "1 serving" : "per 100g";
+            const fullName = `${it.brand ? it.brand + " " : ""}${it.name}`.trim();
+            nameInput.value = `${fullName} — ${label}`;
+            fillFields({ calories: vals.calories, protein: vals.protein, carbs: vals.carbs, fat: vals.fat });
+            saveFoodSearch({
+              query: nameInput.value,
+              name: nameInput.value,
+              calories: vals.calories,
+              protein: vals.protein,
+              carbs: vals.carbs,
+              fat: vals.fat,
+              fruitVegPortions: 0,
+            });
+            dbResultsBox.innerHTML = "";
+            suggestionsBox.innerHTML = "";
+            toast(it.perServing ? "Filled in per serving — check the amount" : "Filled in per 100g — adjust for your portion", {
+              type: "success",
+            });
+          })
+        );
+      }
+
+      async function runDbSearch(query) {
+        dbBtn.disabled = true;
+        dbBtn.innerHTML = `Searching…`;
+        try {
+          const { searchOpenFoodFacts } = await import("../openFoodFacts.js");
+          renderDbResults(await searchOpenFoodFacts(query));
+        } catch (err) {
+          console.error(err);
+          dbResultsBox.innerHTML = "";
+          toast(err.message || "Couldn't search the food database", { type: "danger" });
+        } finally {
+          dbBtn.disabled = false;
+          dbBtn.innerHTML = dbBtnLabel;
+        }
+      }
+
+      dbBtn.addEventListener("click", () => {
+        const query = nameInput.value.trim();
+        if (!query) {
+          nameInput.focus();
+          toast("Type what you ate first");
+          return;
+        }
+        runDbSearch(query);
       });
 
       const cameraBtn = card.querySelector("#ai-camera-btn");
