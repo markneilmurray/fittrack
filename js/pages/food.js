@@ -16,6 +16,9 @@ import {
   toggleFavoriteFoodSearch,
   getCaloriesBurnedForDate,
   getSavedMeals,
+  getPlannedForDate,
+  isPlanItemLogged,
+  logPlanItem,
   saveMeal,
   deleteSavedMeal,
   addSavedMealToDay,
@@ -34,6 +37,7 @@ export function renderFood(main) {
   function draw() {
     const data = getData();
     const entries = data.food.filter((f) => f.date === viewDate).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+    const planned = getPlannedForDate(viewDate);
     const calGoal = data.settings.calorieGoal || 0;
     const calSum = entries.reduce((s, e) => s + (Number(e.calories) || 0) * (e.quantity || 1), 0);
     const r1 = (n) => Math.round(n * 10) / 10;
@@ -142,6 +146,31 @@ export function renderFood(main) {
       `
           : ""
       }
+
+      <div class="section">
+        <div class="section-head">
+          <div class="section-title">Planned meals</div>
+          <a class="section-link" href="#/plan">Meal plan</a>
+        </div>
+        ${
+          planned.length
+            ? `<div class="stack">${planned
+                .map((m) => {
+                  const logged = isPlanItemLogged(m);
+                  const kcal = (Number(m.calories) || 0) * (m.quantity || 1);
+                  return `<div class="list-item" style="padding:8px;">
+                    ${m.image ? `<img src="${escapeHtml(m.image)}" alt="" referrerpolicy="no-referrer" loading="lazy" onerror="this.remove()" style="width:44px;height:44px;border-radius:10px;object-fit:cover;flex:0 0 auto;" />` : ""}
+                    <div class="list-item-body">
+                      <div class="list-item-title" style="font-size:14px;">${escapeHtml(m.name)}</div>
+                      <div class="list-item-sub">${{ breakfast: "Breakfast", lunch: "Lunch", dinner: "Dinner", snack: "Snack" }[m.slot] || "Meal"}${kcal ? ` · ${kcal} kcal` : ""}${m.url ? ` · <a href="${escapeHtml(m.url)}" target="_blank" rel="noopener noreferrer">recipe ↗</a>` : ""}</div>
+                    </div>
+                    ${logged ? `<span class="badge badge-success">${icons.check} Logged</span>` : `<button class="btn btn-primary btn-sm" data-log-plan="${m.id}">Log</button>`}
+                  </div>`;
+                })
+                .join("")}</div>`
+            : `<p class="small faint" style="margin:0;">Nothing planned for this day. <a href="#/plan">Plan your week</a> — paste a recipe link and log it here in one tap.</p>`
+        }
+      </div>
 
       <div class="section">
         <div class="section-head">
@@ -284,6 +313,14 @@ export function renderFood(main) {
     );
     document.getElementById("save-meal-btn")?.addEventListener("click", () => openSaveMealModal(entries));
     document.getElementById("manage-meals-btn")?.addEventListener("click", openManageMealsModal);
+    main.querySelectorAll("[data-log-plan]").forEach((b) =>
+      b.addEventListener("click", () => {
+        const item = getPlannedForDate(viewDate).find((m) => m.id === b.dataset.logPlan);
+        if (!logPlanItem(b.dataset.logPlan)) return;
+        toast(`Logged ${item?.name || "meal"}`, { type: "success" });
+        draw();
+      })
+    );
     main.querySelectorAll("[data-edit-food]").forEach((el) =>
       el.addEventListener("click", () => {
         const entry = entries.find((e) => e.id === el.dataset.editFood);

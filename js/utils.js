@@ -72,3 +72,21 @@ export function kgToLb(kg) {
 export function lbToKg(lb) {
   return Math.round((lb / 2.20462) * 10) / 10;
 }
+
+// Meal slots shared by the food log and the meal planner.
+export const MEAL_SLOTS = [
+  { id: "breakfast", label: "Breakfast", time: "08:00" },
+  { id: "lunch", label: "Lunch", time: "12:30" },
+  { id: "dinner", label: "Dinner", time: "18:30" },
+  { id: "snack", label: "Snack", time: "15:30" },
+];
+
+// Best guess at which meal an "HH:MM" time belongs to.
+export function mealForTime(hhmm) {
+  const h = Number((hhmm || "").slice(0, 2));
+  if (!Number.isFinite(h) || hhmm === "" || hhmm == null) return "snack";
+  if (h < 11) return "breakfast";
+  if (h < 15) return "lunch";
+  if (h < 21) return "dinner";
+  return "snack";
+}

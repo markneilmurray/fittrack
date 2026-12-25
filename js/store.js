@@ -36,6 +36,7 @@ function emptyProfileData() {
     favorites: [],
     foodSearches: [],
     savedMeals: [],
+    mealPlan: [],
     customTemplates: {},
     userTemplates: [],
     customExercises: [],
@@ -572,6 +573,79 @@ export function addSavedMealToDay(id, date) {
   for (const item of meal.items) d.food.push({ id: uid(), date, time, ...item });
   persist();
   return meal.items.length;
+}
+
+// ---- Meal plan (planned meals for upcoming days; can be logged to the food
+// diary in one tap, which links the diary entry back via loggedEntryId) ----
+
+export function getMealPlan() {
+  return ensureCache().mealPlan || [];
+}
+
+export function getPlannedForDate(date) {
+  return getMealPlan().filter((m) => m.date === date);
+}
+
+export function addPlanItem(item) {
+  const d = ensureCache();
+  if (!d.mealPlan) d.mealPlan = [];
+  const full = { id: uid(), quantity: 1, loggedEntryId: null, ...item };
+  d.mealPlan.push(full);
+  persist();
+  return full;
+}
+
+export function updatePlanItem(id, patch) {
+  const d = ensureCache();
+  const item = (d.mealPlan || []).find((m) => m.id === id);
+  if (item) Object.assign(item, patch);
+  persist();
+  return item;
+}
+
+export function deletePlanItem(id) {
+  const d = ensureCache();
+  d.mealPlan = (d.mealPlan || []).filter((m) => m.id !== id);
+  persist();
+}
+
+// True if the food-diary entry created from this plan item still exists
+// (the user may have deleted it from the Food page since).
+export function isPlanItemLogged(item) {
+  return !!item.loggedEntryId && ensureCache().food.some((f) => f.id === item.loggedEntryId);
+}
+
+// Adds the planned meal to the food diary under its own date and meal slot.
+export function logPlanItem(id, { time } = {}) {
+  const d = ensureCache();
+  const item = (d.mealPlan || []).find((m) => m.id === id);
+  if (!item) return null;
+  if (isPlanItemLogged(item)) return null;
+  const entry = {
+    id: uid(),
+    date: item.date,
+    name: item.name,
+    calories: Number(item.calories) || 0,
+    protein: Number(item.protein) || 0,
+    carbs: Number(item.carbs) || 0,
+    fat: Number(item.fat) || 0,
+    quantity: item.quantity || 1,
+    meal: item.slot,
+    time: time || new Date().toTimeString().slice(0, 5),
+  };
+  d.food.push(entry);
+  item.loggedEntryId = entry.id;
+  persist();
+  return entry;
+}
+
+export function unlogPlanItem(id) {
+  const d = ensureCache();
+  const item = (d.mealPlan || []).find((m) => m.id === id);
+  if (!item) return;
+  d.food = d.food.filter((f) => f.id !== item.loggedEntryId);
+  item.loggedEntryId = null;
+  persist();
 }
 
 // ---- Food search cache (past AI lookups, reused to skip repeat AI calls) ----

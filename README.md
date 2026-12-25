@@ -162,3 +162,10 @@ js/
 ## Credits
 
 Exercise names, instructions, muscle groups and photos are from [yuhonas/free-exercise-db](https://github.com/yuhonas/free-exercise-db), released under the Unlicense (public domain).
+
+### Progress & meal planning
+
+- **Progress & charts** (Train → Progress & charts): per-lift est. 1RM / heaviest-set trend, weekly training volume, sets per muscle group, sessions and cardio minutes per week, average daily calories and body weight. Range picker from 4 weeks to all time.
+- **Progression hints**: on the workout screen each lift shows a suggestion based on your last session (hit the top of the rep range on every set → try a little heavier, otherwise aim for one more rep). Tap it to fill the empty sets.
+- **Meal plan** (Food → Meal plan): plan breakfast/lunch/dinner/snacks for each day of the week. Paste a recipe link (Gousto works well) and the photo, calories/macros, ingredients and method are pulled in; tap "Open recipe" to go to the original page. "Log as dinner" adds it to that day's food diary, and the Food page shows the day's planned meals with a one-tap Log button. Includes a shopping list built from the recipes' ingredients.
+  - Browsers can't read other websites directly, so recipe links are read through [Microlink](https://microlink.io) (free tier, about 50 reads/day). Only the link you paste is sent. If a link can't be read, you can still type the meal in and keep the link.

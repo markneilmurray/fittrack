@@ -28,6 +28,7 @@ const PARENT_TAB = {
   session: "train",
   history: "train",
   progress: "train",
+  plan: "food",
   weight: "more",
   settings: "more",
 };

@@ -129,6 +129,17 @@ route(
 );
 
 route(
+  "/plan",
+  requireProfile(async () => {
+    shell({ title: "Meal plan" });
+    const token = getNavToken();
+    const { renderPlan } = await import("./pages/plan.js");
+    if (!isCurrentNav(token)) return;
+    renderPlan(main);
+  })
+);
+
+route(
   "/progress",
   requireProfile(async () => {
     shell({ title: "Progress" });
