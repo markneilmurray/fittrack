@@ -11,6 +11,16 @@ export const firebaseConfig = {
   appId: "1:706834197716:web:4b89b04660ba9f6a0d9f41",
 };
 
+// App Check (stops anyone but this app calling the Gemini AI features with
+// the public config above). Paste the PUBLIC reCAPTCHA *site* key here —
+// never the secret key, that only goes in the Firebase console. While this is
+// empty App Check is skipped entirely, which is only OK while the console
+// has App Check *unenforced* for Firebase AI Logic.
+// APP_CHECK_PROVIDER: "v3" for a classic reCAPTCHA v3 key, "enterprise" for
+// a reCAPTCHA Enterprise key — must match what's registered in the console.
+export const APP_CHECK_SITE_KEY = "";
+export const APP_CHECK_PROVIDER = "v3";
+
 // FitTrack's Firestore data lives entirely under this collection name so it
 // can share a Firebase project with other apps (like maths-minutes) without
 // any risk of colliding with their data.

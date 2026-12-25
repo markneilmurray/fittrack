@@ -23,9 +23,38 @@ import {
   GoogleAIBackend,
   getGenerativeModel,
 } from "https://www.gstatic.com/firebasejs/11.9.0/firebase-ai.js";
-import { firebaseConfig, SYNC_COLLECTION } from "./firebaseConfig.js";
+import {
+  initializeAppCheck,
+  ReCaptchaV3Provider,
+  ReCaptchaEnterpriseProvider,
+} from "https://www.gstatic.com/firebasejs/11.9.0/firebase-app-check.js";
+import { firebaseConfig, SYNC_COLLECTION, APP_CHECK_SITE_KEY, APP_CHECK_PROVIDER } from "./firebaseConfig.js";
 
 const app = initializeApp(firebaseConfig);
+
+// Must happen before anything calls getAI() — the AI SDK picks up App Check
+// from the app automatically. Wrapped so a failure here can never stop the
+// rest of the app (auth/sync/workouts) from loading; AI calls would just be
+// rejected by the server like they are today.
+if (APP_CHECK_SITE_KEY) {
+  try {
+    // On localhost the real reCAPTCHA domain check can't pass, so use the
+    // SDK's debug mode: it prints a one-off token to the console that you
+    // register under Firebase console -> App Check -> Apps -> Manage debug tokens.
+    if (location.hostname === "localhost" || location.hostname === "127.0.0.1") {
+      self.FIREBASE_APPCHECK_DEBUG_TOKEN = true;
+    }
+    initializeAppCheck(app, {
+      provider:
+        APP_CHECK_PROVIDER === "enterprise"
+          ? new ReCaptchaEnterpriseProvider(APP_CHECK_SITE_KEY)
+          : new ReCaptchaV3Provider(APP_CHECK_SITE_KEY),
+      isTokenAutoRefreshEnabled: true,
+    });
+  } catch (err) {
+    console.warn("App Check couldn't start:", err);
+  }
+}
 export const auth = getAuth(app);
 const db = getFirestore(app);
 const provider = new GoogleAuthProvider();
