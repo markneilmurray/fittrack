@@ -1,4 +1,5 @@
-import { getData, setCalendarDay, getCurrentProfile, getCaloriesBurnedForDate } from "../store.js";
+import { getData, setCalendarDay, getCurrentProfile, getCaloriesBurnedForDate, getActiveProgramme, getUserTemplates } from "../store.js";
+import { programmeState, templateName, WEEKDAYS_SHORT } from "../programmes.js";
 import { todayStr, addDays, startOfWeek, formatDate } from "../utils.js";
 import { navigate } from "../router.js";
 import { ring, lineChart } from "../components/charts.js";
@@ -98,6 +99,34 @@ export function renderDashboard(main) {
 
   const nudge = backupNudge();
 
+  // Active multi-week programme -> a "today's workout" card.
+  const programme = getActiveProgramme();
+  const pState = programme ? programmeState(programme, today, data.sessions, getUserTemplates()) : null;
+  let programmeCard = "";
+  if (programme && pState.status === "active") {
+    const names = (tid) => templateName(tid, getUserTemplates());
+    const t = pState.today;
+    const next = pState.next;
+    const nextTxt = next && (!t || next.date !== today) ? `Next: ${WEEKDAYS_SHORT[(new Date(next.date + "T00:00:00").getDay() + 6) % 7]} — ${escapeHtml(names(next.templateId))}` : "";
+    programmeCard = `<div class="section card" style="border-left:4px solid var(--primary);">
+      <div class="row-between">
+        <div class="small muted">${escapeHtml(programme.name)} · week ${pState.weekNo} of ${pState.totalWeeks}</div>
+        <a href="#/programmes" class="section-link">Open</a>
+      </div>
+      ${
+        t && t.templateId
+          ? t.done
+            ? `<div style="font-weight:800; font-size:16px; margin-top:6px;">${icons.check} ${escapeHtml(names(t.templateId))} — done today</div>`
+            : `<div style="font-weight:800; font-size:16px; margin-top:6px;">Today: ${escapeHtml(names(t.templateId))}</div>
+               <button class="btn btn-primary btn-sm mt-8" id="start-programme-workout" data-template="${escapeHtml(t.templateId)}">${icons.dumbbell} Start ${escapeHtml(names(t.templateId))}</button>`
+          : `<div style="font-weight:800; font-size:16px; margin-top:6px;">Rest day in your programme</div>`
+      }
+      <div class="small muted mt-8">${pState.done} of ${pState.planned} workouts done this week${nextTxt ? " · " + nextTxt : ""}</div>
+    </div>`;
+  } else if (programme && pState.status === "finished") {
+    programmeCard = `<div class="section card" style="border-left:4px solid var(--success);"><div style="font-weight:800;">${escapeHtml(programme.name)} complete 🎉</div><p class="small muted mt-8" style="margin-bottom:0;">${pState.totalWeeks} weeks done. <a href="#/programmes">Pick your next programme</a>.</p></div>`;
+  }
+
   main.innerHTML = `
     <div class="section">
       <div class="page-title">Hi, ${escapeHtml(profile.name)}</div>
@@ -119,6 +148,8 @@ export function renderDashboard(main) {
           </div>`
         : ""
     }
+
+    ${programmeCard}
 
     <div class="section card">
       ${
@@ -226,6 +257,10 @@ export function renderDashboard(main) {
   });
 
   document.getElementById("start-workout")?.addEventListener("click", () => navigate("/train"));
+  document.getElementById("start-programme-workout")?.addEventListener("click", async (e) => {
+    const { startTemplateWorkout } = await import("./programmes.js");
+    startTemplateWorkout(e.currentTarget.dataset.template);
+  });
   document.getElementById("log-rest")?.addEventListener("click", () => {
     setCalendarDay(today, "rest");
     toast("Marked today as a rest day", { type: "success" });

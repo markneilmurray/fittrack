@@ -140,6 +140,17 @@ route(
 );
 
 route(
+  "/programmes",
+  requireProfile(async () => {
+    shell({ title: "Programmes" });
+    const token = getNavToken();
+    const { renderProgrammes } = await import("./pages/programmes.js");
+    if (!isCurrentNav(token)) return;
+    renderProgrammes(main);
+  })
+);
+
+route(
   "/progress",
   requireProfile(async () => {
     shell({ title: "Progress" });

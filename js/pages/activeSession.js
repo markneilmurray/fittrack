@@ -263,6 +263,7 @@ export function renderActiveSession(main) {
       date: draft.date,
       name: draft.name,
       type: determineType(),
+      templateId: draft.templateId || null,
       exercises: draft.exercises,
     };
     restTimer.stop();

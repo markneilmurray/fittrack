@@ -1,5 +1,5 @@
 import { TEMPLATES } from "../data/templates.js";
-import { getData, setDraft, clearDraft, isTemplateCustomized, getUserTemplates, deleteUserTemplate } from "../store.js";
+import { getData, setDraft, clearDraft, isTemplateCustomized, getUserTemplates, deleteUserTemplate, getActiveProgramme } from "../store.js";
 import { navigate } from "../router.js";
 import { icons } from "../components/icons.js";
 import { confirmDialog } from "../components/modal.js";
@@ -65,6 +65,14 @@ export function renderTrain(main) {
       </div>
       <button class="btn btn-secondary btn-block mt-12" id="custom-btn">${icons.plus} Custom session</button>
     </div>
+
+    <a href="#/programmes" class="list-item section" style="text-decoration:none; color:inherit;">
+      <div class="list-item-body">
+        <div class="list-item-title">Programmes</div>
+        <div class="list-item-sub">${getActiveProgramme() ? `Following: ${escapeHtml(getActiveProgramme().name)}` : "Follow a multi-week plan — it tells you what's on each day"}</div>
+      </div>
+      <span class="faint">${icons.chevronRight}</span>
+    </a>
 
     <a href="#/progress" class="list-item section" style="text-decoration:none; color:inherit;">
       <div class="list-item-body">

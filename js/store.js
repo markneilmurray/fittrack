@@ -41,6 +41,8 @@ function emptyProfileData() {
     savedMeals: [],
     mealPlan: [],
     recipes: [],
+    programmes: [],
+    activeProgrammeId: null,
     customTemplates: {},
     userTemplates: [],
     customExercises: [],
@@ -717,6 +719,45 @@ export function removePlanItem(id, { everyone = false } = {}) {
     }
   }
   d.mealPlan = d.mealPlan.filter((m) => m.id !== id);
+  persist();
+}
+
+// ---- Programmes (multi-week schedules of template workouts) ----
+
+export function getProgrammes() {
+  return ensureCache().programmes || [];
+}
+
+export function getActiveProgramme() {
+  const d = ensureCache();
+  return (d.programmes || []).find((p) => p.id === d.activeProgrammeId) || null;
+}
+
+export function saveProgramme({ id, name, weeks, startDate, schedule }, { makeActive = false } = {}) {
+  const d = ensureCache();
+  if (!d.programmes) d.programmes = [];
+  let p = id ? d.programmes.find((x) => x.id === id) : null;
+  const fields = { name: name.trim(), weeks: Math.max(1, Math.min(52, Math.round(weeks) || 8)), startDate, schedule };
+  if (p) Object.assign(p, fields);
+  else {
+    p = { id: uid(), ...fields };
+    d.programmes.push(p);
+  }
+  if (makeActive) d.activeProgrammeId = p.id;
+  persist();
+  return p;
+}
+
+export function deleteProgramme(id) {
+  const d = ensureCache();
+  d.programmes = (d.programmes || []).filter((p) => p.id !== id);
+  if (d.activeProgrammeId === id) d.activeProgrammeId = null;
+  persist();
+}
+
+export function setActiveProgramme(id) {
+  const d = ensureCache();
+  d.activeProgrammeId = id;
   persist();
 }
 
