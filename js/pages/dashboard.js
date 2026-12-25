@@ -6,6 +6,7 @@ import { icons } from "../components/icons.js";
 import { toast } from "../components/toast.js";
 import { friendlyAiError } from "../aiError.js";
 import { escapeHtml } from "../utils.js";
+import { backupNudge, downloadBackup, snoozeBackupNudge } from "../backup.js";
 
 function insightsBody(insights) {
   if (!insights) {
@@ -95,11 +96,29 @@ export function renderDashboard(main) {
     balanceMsg = "Nice balance of strength and cardio this week. Keep it up.";
   }
 
+  const nudge = backupNudge();
+
   main.innerHTML = `
     <div class="section">
       <div class="page-title">Hi, ${escapeHtml(profile.name)}</div>
       <div class="page-subtitle">${new Date().toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</div>
     </div>
+
+    ${
+      nudge
+        ? `<div class="section card" id="backup-nudge" style="border-left:4px solid var(--warning);">
+            <div style="font-weight:800;">Back up your data</div>
+            <p class="small muted mt-8" style="margin-bottom:10px;">Your workouts and food log live only on this phone — ${
+              nudge.neverBackedUp ? "you haven't backed up yet" : `your last backup was ${nudge.daysSince} days ago`
+            }. If the app's data is cleared or the phone is lost, it's gone.</p>
+            <div class="row" style="gap:8px; flex-wrap:wrap;">
+              <button class="btn btn-primary btn-sm" id="nudge-backup">${icons.download} Back up now</button>
+              <a class="btn btn-secondary btn-sm" href="#/more">Turn on cloud sync</a>
+              <button class="btn btn-ghost btn-sm" id="nudge-later">Later</button>
+            </div>
+          </div>`
+        : ""
+    }
 
     <div class="section card">
       ${
@@ -196,6 +215,15 @@ export function renderDashboard(main) {
       </div>
     </div>
   `;
+  document.getElementById("nudge-backup")?.addEventListener("click", () => {
+    downloadBackup();
+    toast("Backup downloaded — keep it somewhere safe", { type: "success" });
+    renderDashboard(main);
+  });
+  document.getElementById("nudge-later")?.addEventListener("click", () => {
+    snoozeBackupNudge(3);
+    renderDashboard(main);
+  });
 
   document.getElementById("start-workout")?.addEventListener("click", () => navigate("/train"));
   document.getElementById("log-rest")?.addEventListener("click", () => {

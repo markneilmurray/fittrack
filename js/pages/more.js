@@ -1,3 +1,4 @@
+import { downloadBackup } from "../backup.js";
 import { getCurrentProfile, getData, updateSettings, renameProfile, deleteProfile, exportAllData, importAllData, setCurrentProfileId } from "../store.js";
 import { navigate } from "../router.js";
 import { icons } from "../components/icons.js";
@@ -257,13 +258,7 @@ export function renderMore(main) {
         draw();
       })
     );
-    document.getElementById("export-btn").addEventListener("click", () => {
-      const blob = new Blob([JSON.stringify(exportAllData(), null, 2)], { type: "application/json" });
-      const a = document.createElement("a");
-      a.href = URL.createObjectURL(blob);
-      a.download = `fittrack-backup-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-    });
+    document.getElementById("export-btn").addEventListener("click", () => downloadBackup());
     const importInput = document.getElementById("import-input");
     document.getElementById("import-btn").addEventListener("click", () => importInput.click());
     importInput.addEventListener("change", async () => {
