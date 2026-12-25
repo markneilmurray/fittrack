@@ -18,8 +18,8 @@ export const firebaseConfig = {
 // has App Check *unenforced* for Firebase AI Logic.
 // APP_CHECK_PROVIDER: "v3" for a classic reCAPTCHA v3 key, "enterprise" for
 // a reCAPTCHA Enterprise key — must match what's registered in the console.
-export const APP_CHECK_SITE_KEY = "";
-export const APP_CHECK_PROVIDER = "v3";
+export const APP_CHECK_SITE_KEY = "6LdV9VAuAAAAAI9-SpEBAYSNtpIW8unQsdvExlYd";
+export const APP_CHECK_PROVIDER = "enterprise";
 
 // FitTrack's Firestore data lives entirely under this collection name so it
 // can share a Firebase project with other apps (like maths-minutes) without
