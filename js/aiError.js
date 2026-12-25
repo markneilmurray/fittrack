@@ -2,10 +2,17 @@
 // Shared by every feature that calls Gemini (food estimate/lookup, insights).
 export function friendlyAiError(err, fallback) {
   const msg = err.message || "";
-  // Checked first — RESOURCE_EXHAUSTED errors still mention the
-  // firebasevertexai.googleapis.com request URL in their text, which would
-  // otherwise false-match the "not enabled" check below and show a
-  // misleading message for what's actually just a hit rate/quota limit.
+  // Order matters: several of these errors (overloaded, quota) still mention
+  // the firebasevertexai.googleapis.com request URL in their text, which would
+  // false-match the "not enabled" check at the bottom and show a misleading
+  // message. So the specific causes are checked first.
+  // Google-side capacity problem (HTTP 429/503) — not our quota, not our setup.
+  if (/overloaded|UNAVAILABLE|\b503\b|GEMINI_DEVELOPER_OVERLOADED/i.test(msg)) {
+    return "The AI is busy right now — try again in a minute";
+  }
+  if (/App Check/i.test(msg)) {
+    return "Couldn't verify this app with Google — reload and try again";
+  }
   if (err.code === "resource-exhausted" || /RESOURCE_EXHAUSTED|quota/i.test(msg)) {
     return "Hit today's free AI usage limit — try again later";
   }
