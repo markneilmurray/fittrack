@@ -7,6 +7,8 @@
 // Privacy: the recipe URL you paste is sent to Microlink; nothing else from
 // the app is. If it can't be read we fall back to just saving the link.
 
+import { saltFromSodium } from "./nutrition.js";
+
 const API = "https://api.microlink.io/";
 
 export function cleanUrl(input) {
@@ -85,6 +87,9 @@ function parseRecipe(ld) {
     protein: num(n.proteinContent),
     carbs: num(n.carbohydrateContent),
     fat: num(n.fatContent),
+    fibre: num(n.fiberContent),
+    sugar: num(n.sugarContent),
+    salt: saltFromSodium(n.sodiumContent),
     ingredients: (r.recipeIngredient || []).map((i) => String(i).trim()).filter(Boolean),
     steps: textOf(r.recipeInstructions).filter(Boolean),
     timeMin: minutes(r.totalTime) || minutes(r.cookTime),
@@ -147,6 +152,9 @@ export async function fetchRecipe(rawUrl) {
     protein: rec.protein != null ? Math.round(rec.protein * 10) / 10 : null,
     carbs: rec.carbs != null ? Math.round(rec.carbs * 10) / 10 : null,
     fat: rec.fat != null ? Math.round(rec.fat * 10) / 10 : null,
+    fibre: rec.fibre != null ? Math.round(rec.fibre * 10) / 10 : null,
+    sugar: rec.sugar != null ? Math.round(rec.sugar * 10) / 10 : null,
+    salt: rec.salt != null ? Math.round(rec.salt * 10) / 10 : null,
     ingredients: rec.ingredients || [],
     steps: rec.steps || [],
     timeMin: rec.timeMin || null,

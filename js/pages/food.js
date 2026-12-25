@@ -30,6 +30,10 @@ import { openModal, closeModal, confirmDialog } from "../components/modal.js";
 import { icons } from "../components/icons.js";
 import { toast } from "../components/toast.js";
 import { friendlyAiError } from "../aiError.js";
+import { assessDay, NUTRIENTS, toNum } from "../nutrition.js";
+
+const TONE_COLOR = { good: "var(--success)", warn: "var(--warning, #f59e0b)", bad: "var(--danger)", neutral: "var(--primary)" };
+const numOrNull = (v) => (v === "" || v == null ? null : Number.isFinite(Number(v)) ? Number(v) : null);
 
 export function renderFood(main) {
   let viewDate = todayStr();
@@ -45,6 +49,8 @@ export function renderFood(main) {
     const carbsSum = r1(entries.reduce((s, e) => s + (Number(e.carbs) || 0) * (e.quantity || 1), 0));
     const fatSum = r1(entries.reduce((s, e) => s + (Number(e.fat) || 0) * (e.quantity || 1), 0));
     const savedMeals = getSavedMeals();
+    const nutri = assessDay(entries, data.settings, { inProgress: viewDate === todayStr() });
+    const nutriTip = Object.values(nutri.items).find((i) => i.tip);
     const macroGoals = [
       { label: "Protein", short: "P", value: proteinSum, goal: data.settings.proteinGoal, color: "var(--primary)" },
       { label: "Carbs", short: "C", value: carbsSum, goal: data.settings.carbsGoal, color: "var(--warning, #f59e0b)" },
@@ -97,6 +103,32 @@ export function renderFood(main) {
               </div>`
             : ""
         }
+      </div>
+
+      <div class="card section">
+        <div class="row-between mb-8">
+          <div style="font-weight:800; font-size:15px;">Fibre, sugar &amp; salt</div>
+          <a class="section-link" href="#/more" style="font-size:12px;">Targets</a>
+        </div>
+        ${Object.entries(nutri.items)
+          .map(([key, it]) => {
+            const color = TONE_COLOR[it.tone];
+            const unit = NUTRIENTS[key].kind === "min" ? `of ${nutri.targets[key]} g` : `of ${nutri.targets[key]} g max`;
+            return `<div style="margin-bottom:10px;">
+              <div class="row-between" style="align-items:baseline;">
+                <div class="small" style="font-weight:700;">${NUTRIENTS[key].label} <span class="faint" style="font-weight:500;">${it.status === "none" ? `· ${NUTRIENTS[key].kind === "min" ? "goal" : "limit"} ${nutri.targets[key]} g` : `· ${nutri.totals[key]} g ${unit}`}</span></div>
+                ${it.label ? `<div class="small" style="font-weight:800; color:${it.status === "none" ? "var(--text-muted)" : color};">${it.label}</div>` : ""}
+              </div>
+              <div style="height:6px; border-radius:99px; background:var(--surface-2); margin-top:4px; overflow:hidden;">
+                <div style="height:100%; width:${it.pct}%; background:${color};"></div>
+              </div>
+              ${it.note ? `<div class="small faint" style="margin-top:2px;">${it.note}</div>` : ""}
+            </div>`;
+          })
+          .join("")}
+        ${nutriTip ? `<p class="small muted" style="margin:0 0 6px;">💡 ${nutriTip.tip}</p>` : ""}
+        ${!nutri.count ? `<p class="small faint" style="margin:0;">Log some food to see how you're doing.</p>` : Object.values(nutri.known).every((n) => !n) ? `<p class="small faint" style="margin:0;">None of today's foods have fibre, sugar or salt yet — AI lookups, the food database and recipe imports include them, or add them when editing an entry.</p>` : ""}
+        <p class="small faint" style="margin:6px 0 0;">UK adult guide: at least 30 g fibre, no more than 6 g salt. Sugar counts total sugars (incl. fruit &amp; milk). General guidance, not medical advice.</p>
       </div>
 
       <div class="card section">
@@ -255,6 +287,9 @@ export function renderFood(main) {
             protein: fav.protein,
             carbs: fav.carbs,
             fat: fav.fat,
+            fibre: fav.fibre ?? null,
+            sugar: fav.sugar ?? null,
+            salt: fav.salt ?? null,
             time: new Date().toTimeString().slice(0, 5),
           });
           toast(`Added ${fav.name}`, { type: "success" });
@@ -422,6 +457,11 @@ export function renderFood(main) {
         <div class="field"><label>Fat (g)</label><input class="input" id="e-fat" type="number" min="0" value="${entry.fat ?? ""}" /></div>
       </div>
       <div class="input-row">
+        <div class="field"><label>Fibre (g)</label><input class="input" id="e-fibre" type="number" min="0" step="0.1" value="${entry.fibre ?? ""}" /></div>
+        <div class="field"><label>Sugar (g)</label><input class="input" id="e-sugar" type="number" min="0" step="0.1" value="${entry.sugar ?? ""}" /></div>
+        <div class="field"><label>Salt (g)</label><input class="input" id="e-salt" type="number" min="0" step="0.1" value="${entry.salt ?? ""}" /></div>
+      </div>
+      <div class="input-row">
         <div class="field"><label>Date</label><input class="input" id="e-date" type="date" value="${entry.date}" /></div>
         <div class="field"><label>Time</label><input class="input" id="e-time" type="time" value="${entry.time || ""}" /></div>
       </div>
@@ -442,6 +482,9 @@ export function renderFood(main) {
         protein: card.querySelector("#e-protein").value || 0,
         carbs: card.querySelector("#e-carbs").value || 0,
         fat: card.querySelector("#e-fat").value || 0,
+        fibre: numOrNull(card.querySelector("#e-fibre").value),
+        sugar: numOrNull(card.querySelector("#e-sugar").value),
+        salt: numOrNull(card.querySelector("#e-salt").value),
         quantity: Math.max(1, Math.round(Number(card.querySelector("#e-qty").value) || 1)),
         date: card.querySelector("#e-date").value || entry.date,
         time: card.querySelector("#e-time").value,
@@ -486,6 +529,11 @@ export function renderFood(main) {
         <div class="field"><label>Carbs (g)</label><input class="input" id="f-carbs" type="number" min="0" /></div>
         <div class="field"><label>Fat (g)</label><input class="input" id="f-fat" type="number" min="0" /></div>
       </div>
+      <div class="input-row">
+        <div class="field"><label>Fibre (g)</label><input class="input" id="f-fibre" type="number" min="0" step="0.1" /></div>
+        <div class="field"><label>Sugar (g)</label><input class="input" id="f-sugar" type="number" min="0" step="0.1" /></div>
+        <div class="field"><label>Salt (g)</label><input class="input" id="f-salt" type="number" min="0" step="0.1" /></div>
+      </div>
       <div class="modal-actions">
         <button class="btn btn-ghost" data-close-modal>Cancel</button>
         <button class="btn btn-primary" id="save-food">Save</button>
@@ -508,6 +556,9 @@ export function renderFood(main) {
         card.querySelector("#f-protein").value = entry.protein ?? "";
         card.querySelector("#f-carbs").value = entry.carbs ?? "";
         card.querySelector("#f-fat").value = entry.fat ?? "";
+        card.querySelector("#f-fibre").value = entry.fibre ?? "";
+        card.querySelector("#f-sugar").value = entry.sugar ?? "";
+        card.querySelector("#f-salt").value = entry.salt ?? "";
         currentFruitVegPortions = entry.fruitVegPortions || 0;
       }
 
@@ -580,6 +631,9 @@ export function renderFood(main) {
             protein: est.protein,
             carbs: est.carbs,
             fat: est.fat,
+            fibre: est.fibre,
+            sugar: est.sugar,
+            salt: est.salt,
             fruitVegPortions: est.fruitVegPortions,
           });
           toast("Estimate filled in — check it looks right", { type: "success" });
@@ -628,7 +682,7 @@ export function renderFood(main) {
             const label = it.perServing ? it.servingLabel || "1 serving" : "per 100g";
             const fullName = `${it.brand ? it.brand + " " : ""}${it.name}`.trim();
             nameInput.value = `${fullName} — ${label}`;
-            fillFields({ calories: vals.calories, protein: vals.protein, carbs: vals.carbs, fat: vals.fat });
+            fillFields({ calories: vals.calories, protein: vals.protein, carbs: vals.carbs, fat: vals.fat, fibre: vals.fibre, sugar: vals.sugar, salt: vals.salt });
             saveFoodSearch({
               query: nameInput.value,
               name: nameInput.value,
@@ -636,6 +690,9 @@ export function renderFood(main) {
               protein: vals.protein,
               carbs: vals.carbs,
               fat: vals.fat,
+              fibre: vals.fibre,
+              sugar: vals.sugar,
+              salt: vals.salt,
               fruitVegPortions: 0,
             });
             dbResultsBox.innerHTML = "";
@@ -702,6 +759,9 @@ export function renderFood(main) {
               protein: est.protein,
               carbs: est.carbs,
               fat: est.fat,
+              fibre: est.fibre,
+              sugar: est.sugar,
+              salt: est.salt,
               fruitVegPortions: est.fruitVegPortions,
             });
           }
@@ -749,6 +809,9 @@ export function renderFood(main) {
           protein: card.querySelector("#f-protein").value || 0,
           carbs: card.querySelector("#f-carbs").value || 0,
           fat: card.querySelector("#f-fat").value || 0,
+          fibre: numOrNull(card.querySelector("#f-fibre").value),
+          sugar: numOrNull(card.querySelector("#f-sugar").value),
+          salt: numOrNull(card.querySelector("#f-salt").value),
           time: card.querySelector("#f-time").value,
         };
         addFoodEntry(entry);

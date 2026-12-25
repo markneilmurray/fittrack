@@ -16,6 +16,8 @@ const num = (v) => {
 
 const round = (v) => (v == null ? 0 : Math.round(v));
 const round1 = (v) => (v == null ? 0 : Math.round(v * 10) / 10);
+// For fibre/sugar/salt: keep "unknown" as null instead of pretending it's 0.
+const roundN = (v) => (v == null ? null : Math.round(v * 10) / 10);
 
 // "15 g (15 g)" -> "15 g": drop a bracketed repeat of what's just before it.
 function tidyServing(raw) {
@@ -41,6 +43,9 @@ function normalise(p) {
     protein: round1(num(nu["proteins_100g"])),
     carbs: round1(num(nu["carbohydrates_100g"])),
     fat: round1(num(nu["fat_100g"])),
+    fibre: roundN(num(nu["fiber_100g"])),
+    sugar: roundN(num(nu["sugars_100g"])),
+    salt: roundN(num(nu["salt_100g"])),
   };
 
   // Per-serving values: prefer the database's own *_serving numbers, else
@@ -54,6 +59,9 @@ function normalise(p) {
       protein: round1(num(nu["proteins_serving"])),
       carbs: round1(num(nu["carbohydrates_serving"])),
       fat: round1(num(nu["fat_serving"])),
+      fibre: roundN(num(nu["fiber_serving"])),
+      sugar: roundN(num(nu["sugars_serving"])),
+      salt: roundN(num(nu["salt_serving"])),
     };
   } else if (servingG && servingG > 0 && servingG < 2000) {
     const k = servingG / 100;
@@ -62,6 +70,9 @@ function normalise(p) {
       protein: round1(per100.protein * k),
       carbs: round1(per100.carbs * k),
       fat: round1(per100.fat * k),
+      fibre: per100.fibre == null ? null : roundN(per100.fibre * k),
+      sugar: per100.sugar == null ? null : roundN(per100.sugar * k),
+      salt: per100.salt == null ? null : roundN(per100.salt * k),
     };
   }
 

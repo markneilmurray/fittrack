@@ -24,6 +24,9 @@ function emptyProfileData() {
       proteinGoal: null,
       carbsGoal: null,
       fatGoal: null,
+      fibreGoal: null,
+      sugarMax: null,
+      saltMax: null,
     },
     sessions: [],
     calendar: {},
@@ -551,6 +554,9 @@ export function saveMeal({ name, items }) {
       protein: Number(i.protein) || 0,
       carbs: Number(i.carbs) || 0,
       fat: Number(i.fat) || 0,
+      fibre: i.fibre ?? null,
+      sugar: i.sugar ?? null,
+      salt: i.salt ?? null,
       quantity: i.quantity || 1,
     })),
   };
@@ -629,6 +635,9 @@ export function logPlanItem(id, { time } = {}) {
     protein: Number(item.protein) || 0,
     carbs: Number(item.carbs) || 0,
     fat: Number(item.fat) || 0,
+    fibre: item.fibre ?? null,
+    sugar: item.sugar ?? null,
+    salt: item.salt ?? null,
     quantity: item.quantity || 1,
     meal: item.slot,
     time: time || new Date().toTimeString().slice(0, 5),
@@ -685,7 +694,7 @@ export function getFavoriteFoodSearches() {
 // Upserts by normalized query text, bumping its use count each time it's
 // reused (from a fresh AI lookup, a cache hit, or a quick-add tap) so
 // favorites/suggestions naturally surface what's actually used most.
-export function saveFoodSearch({ query, name, calories, protein, carbs, fat, fruitVegPortions }) {
+export function saveFoodSearch({ query, name, calories, protein, carbs, fat, fibre = null, sugar = null, salt = null, fruitVegPortions }) {
   const norm = normalizeFoodQuery(query);
   if (!norm) return null;
   const d = ensureCache();
@@ -698,6 +707,9 @@ export function saveFoodSearch({ query, name, calories, protein, carbs, fat, fru
       protein,
       carbs,
       fat,
+      fibre,
+      sugar,
+      salt,
       fruitVegPortions: fruitVegPortions ?? entry.fruitVegPortions ?? 0,
       useCount: entry.useCount + 1,
       lastUsedAt: Date.now(),
@@ -711,6 +723,9 @@ export function saveFoodSearch({ query, name, calories, protein, carbs, fat, fru
       protein,
       carbs,
       fat,
+      fibre,
+      sugar,
+      salt,
       fruitVegPortions: fruitVegPortions || 0,
       useCount: 1,
       favorite: false,

@@ -115,6 +115,15 @@ export function renderMore(main) {
             <button type="button" class="btn btn-ghost btn-sm mt-8" id="suggest-macros">Suggest from my calorie goal (30% protein · 40% carbs · 30% fat)</button>
             <p class="small faint mt-8" style="margin-bottom:0;">Shown as progress bars on the Food page. Leave blank to hide. A rough starting split, not personalised advice.</p>
           </div>
+          <div class="field" style="margin:14px 0 0;">
+            <label>Fibre, sugar &amp; salt guides (g per day)</label>
+            <div class="input-row">
+              <div class="field" style="margin-bottom:0;"><label class="small faint">Fibre at least</label><input class="input" id="goal-fibre" type="number" min="0" inputmode="numeric" placeholder="30" value="${data.settings.fibreGoal ?? ""}" /></div>
+              <div class="field" style="margin-bottom:0;"><label class="small faint">Sugar up to</label><input class="input" id="goal-sugar" type="number" min="0" inputmode="numeric" placeholder="50" value="${data.settings.sugarMax ?? ""}" /></div>
+              <div class="field" style="margin-bottom:0;"><label class="small faint">Salt up to</label><input class="input" id="goal-salt" type="number" min="0" step="0.5" inputmode="decimal" placeholder="6" value="${data.settings.saltMax ?? ""}" /></div>
+            </div>
+            <p class="small faint mt-8" style="margin-bottom:0;">Leave blank for the UK adult guide (fibre 30 g, sugar 50 g total, salt 6 g). Used for the good / too high / too low verdicts on the Food page.</p>
+          </div>
         </div>
       </div>
 
@@ -224,6 +233,13 @@ export function renderMore(main) {
     for (const [id, key] of [["goal-protein", "proteinGoal"], ["goal-carbs", "carbsGoal"], ["goal-fat", "fatGoal"]]) {
       document.getElementById(id).addEventListener("change", (e) => {
         const n = Math.round(Number(e.target.value));
+        updateSettings({ [key]: n > 0 ? n : null });
+        if (!(n > 0)) e.target.value = "";
+      });
+    }
+    for (const [id, key] of [["goal-fibre", "fibreGoal"], ["goal-sugar", "sugarMax"], ["goal-salt", "saltMax"]]) {
+      document.getElementById(id).addEventListener("change", (e) => {
+        const n = Math.round(Number(e.target.value) * 10) / 10;
         updateSettings({ [key]: n > 0 ? n : null });
         if (!(n > 0)) e.target.value = "";
       });
