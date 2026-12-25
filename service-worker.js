@@ -1,4 +1,4 @@
-const CACHE_VERSION = "fittrack-v34";
+const CACHE_VERSION = "fittrack-v35";
 const IMAGE_CACHE = "fittrack-images-v1";
 
 const PRECACHE_URLS = [

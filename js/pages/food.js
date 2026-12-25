@@ -15,6 +15,10 @@ import {
   saveFoodSearch,
   toggleFavoriteFoodSearch,
   getCaloriesBurnedForDate,
+  getSavedMeals,
+  saveMeal,
+  deleteSavedMeal,
+  addSavedMealToDay,
 } from "../store.js";
 import { compressImage, blobToBase64 } from "../db.js";
 import { todayStr, addDays, formatDate, escapeHtml } from "../utils.js";
@@ -32,9 +36,17 @@ export function renderFood(main) {
     const entries = data.food.filter((f) => f.date === viewDate).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
     const calGoal = data.settings.calorieGoal || 0;
     const calSum = entries.reduce((s, e) => s + (Number(e.calories) || 0) * (e.quantity || 1), 0);
-    const proteinSum = entries.reduce((s, e) => s + (Number(e.protein) || 0) * (e.quantity || 1), 0);
-    const carbsSum = entries.reduce((s, e) => s + (Number(e.carbs) || 0) * (e.quantity || 1), 0);
-    const fatSum = entries.reduce((s, e) => s + (Number(e.fat) || 0) * (e.quantity || 1), 0);
+    const r1 = (n) => Math.round(n * 10) / 10;
+    const proteinSum = r1(entries.reduce((s, e) => s + (Number(e.protein) || 0) * (e.quantity || 1), 0));
+    const carbsSum = r1(entries.reduce((s, e) => s + (Number(e.carbs) || 0) * (e.quantity || 1), 0));
+    const fatSum = r1(entries.reduce((s, e) => s + (Number(e.fat) || 0) * (e.quantity || 1), 0));
+    const savedMeals = getSavedMeals();
+    const macroGoals = [
+      { label: "Protein", short: "P", value: proteinSum, goal: data.settings.proteinGoal, color: "var(--primary)" },
+      { label: "Carbs", short: "C", value: carbsSum, goal: data.settings.carbsGoal, color: "var(--warning, #f59e0b)" },
+      { label: "Fat", short: "F", value: fatSum, goal: data.settings.fatGoal, color: "var(--success)" },
+    ];
+    const anyMacroGoal = macroGoals.some((m) => m.goal);
     const burnedToday = getCaloriesBurnedForDate(viewDate);
     const adjustedGoal = calGoal + burnedToday;
 
@@ -58,11 +70,29 @@ export function renderFood(main) {
           ${ring({ value: calSum, max: adjustedGoal || calSum || 1, size: 78, stroke: 9, label: `${calSum}` })}
           <div>
             <div style="font-weight:800; font-size:15px;">${calSum} ${adjustedGoal ? `/ ${adjustedGoal}` : ""} kcal</div>
-            <div class="muted small mt-8">P ${proteinSum}g · C ${carbsSum}g · F ${fatSum}g</div>
+            ${anyMacroGoal ? "" : `<div class="muted small mt-8">P ${proteinSum}g · C ${carbsSum}g · F ${fatSum}g</div>`}
             ${burnedToday > 0 ? `<div class="small mt-8" style="color:var(--success); font-weight:600;">${icons.flame} +${burnedToday} kcal earned from exercise</div>` : ""}
             ${adjustedGoal && calSum > adjustedGoal ? `<div class="small mt-8" style="color:var(--danger); font-weight:600;">${calSum - adjustedGoal} kcal over allowance</div>` : ""}
           </div>
         </div>
+        ${
+          anyMacroGoal
+            ? `<div class="row mt-12" style="gap:10px; align-items:flex-start;">
+                ${macroGoals
+                  .map((m) => {
+                    const pct = m.goal ? Math.min(100, Math.round((m.value / m.goal) * 100)) : 0;
+                    return `<div style="flex:1;">
+                      <div class="small" style="font-weight:700;">${m.label}</div>
+                      <div class="small muted">${m.value}${m.goal ? ` / ${m.goal}` : ""}g</div>
+                      <div style="height:6px; border-radius:99px; background:var(--surface-2); margin-top:4px; overflow:hidden;">
+                        <div style="height:100%; width:${pct}%; background:${m.goal && m.value > m.goal ? "var(--danger)" : m.color};"></div>
+                      </div>
+                    </div>`;
+                  })
+                  .join("")}
+              </div>`
+            : ""
+        }
       </div>
 
       <div class="card section">
@@ -112,6 +142,28 @@ export function renderFood(main) {
       `
           : ""
       }
+
+      <div class="section">
+        <div class="section-head">
+          <div class="section-title">Meals</div>
+          <div class="row" style="gap:12px;">
+            ${entries.length ? `<a class="section-link" href="javascript:void(0)" id="save-meal-btn">Save today as a meal</a>` : ""}
+            ${savedMeals.length ? `<a class="section-link" href="javascript:void(0)" id="manage-meals-btn">Manage</a>` : ""}
+          </div>
+        </div>
+        ${
+          savedMeals.length
+            ? `<div class="row" style="gap:8px; flex-wrap:wrap;">
+                ${savedMeals
+                  .map((m) => {
+                    const kcal = m.items.reduce((n, i) => n + (i.calories || 0) * (i.quantity || 1), 0);
+                    return `<button class="btn btn-secondary" data-add-meal="${m.id}" style="font-weight:600;">${icons.plus} ${escapeHtml(m.name)} · ${kcal} kcal</button>`;
+                  })
+                  .join("")}
+              </div>`
+            : `<p class="small faint" style="margin:0;">Log a few foods, then tap “Save today as a meal” to re-add the whole lot in one tap next time.</p>`
+        }
+      </div>
 
       <div class="section">
         <div class="section-head"><div class="section-title">Entries</div></div>
@@ -223,6 +275,15 @@ export function renderFood(main) {
       setFruitVegCount(viewDate, fruitVegCount + 1);
       draw();
     });
+    main.querySelectorAll("[data-add-meal]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        const n = addSavedMealToDay(btn.dataset.addMeal, viewDate);
+        toast(`Added ${n} item${n === 1 ? "" : "s"}`, { type: "success" });
+        draw();
+      })
+    );
+    document.getElementById("save-meal-btn")?.addEventListener("click", () => openSaveMealModal(entries));
+    document.getElementById("manage-meals-btn")?.addEventListener("click", openManageMealsModal);
     main.querySelectorAll("[data-edit-food]").forEach((el) =>
       el.addEventListener("click", () => {
         const entry = entries.find((e) => e.id === el.dataset.editFood);
@@ -236,6 +297,74 @@ export function renderFood(main) {
           deleteFoodEntry(btn.dataset.delete);
           draw();
         }
+      })
+    );
+  }
+
+  // Pick which of the day's entries make up a meal, give it a name.
+  function openSaveMealModal(entries) {
+    const card = openModal(`
+      <div class="modal-title">Save as a meal</div>
+      <div class="field"><label>Meal name</label><input class="input" id="m-name" placeholder="e.g. Usual breakfast" autocomplete="off" /></div>
+      <div class="stack mb-12">
+        ${entries
+          .map(
+            (e) => `<label class="list-item" style="cursor:pointer;">
+              <input type="checkbox" data-meal-item="${e.id}" checked style="width:20px;height:20px;" />
+              <div class="list-item-body"><div class="list-item-title">${escapeHtml(e.name)}${(e.quantity || 1) > 1 ? ` ×${e.quantity}` : ""}</div>
+              <div class="list-item-sub">${(Number(e.calories) || 0) * (e.quantity || 1)} kcal</div></div>
+            </label>`
+          )
+          .join("")}
+      </div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" data-close-modal>Cancel</button>
+        <button class="btn btn-primary" id="m-save">Save meal</button>
+      </div>
+    `);
+    card.querySelector("#m-save").addEventListener("click", () => {
+      const name = card.querySelector("#m-name").value.trim();
+      const picked = [...card.querySelectorAll("[data-meal-item]:checked")].map((c) => entries.find((e) => e.id === c.dataset.mealItem)).filter(Boolean);
+      if (!name) {
+        card.querySelector("#m-name").focus();
+        return;
+      }
+      if (!picked.length) {
+        toast("Tick at least one item");
+        return;
+      }
+      saveMeal({ name, items: picked });
+      closeModal();
+      toast(`Saved “${name}”`, { type: "success" });
+      draw();
+    });
+  }
+
+  function openManageMealsModal() {
+    const meals = getSavedMeals();
+    const card = openModal(`
+      <div class="modal-title">Your meals</div>
+      <div class="stack mb-12">
+        ${
+          meals.length
+            ? meals
+                .map(
+                  (m) => `<div class="list-item"><div class="list-item-body"><div class="list-item-title">${escapeHtml(m.name)}</div>
+                  <div class="list-item-sub">${m.items.map((i) => escapeHtml(i.name)).join(", ")}</div></div>
+                  <button class="btn-icon" data-del-meal="${m.id}">${icons.trash}</button></div>`
+                )
+                .join("")
+            : `<p class="small faint">No saved meals.</p>`
+        }
+      </div>
+      <div class="modal-actions"><button class="btn btn-primary" data-close-modal>Done</button></div>
+    `);
+    card.querySelectorAll("[data-del-meal]").forEach((btn) =>
+      btn.addEventListener("click", () => {
+        deleteSavedMeal(btn.dataset.delMeal);
+        closeModal();
+        draw();
+        if (getSavedMeals().length) openManageMealsModal();
       })
     );
   }

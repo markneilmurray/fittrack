@@ -100,9 +100,19 @@ export function renderMore(main) {
             <label>Weekly cardio sessions goal</label>
             <input class="input" id="goal-cardio" type="number" min="0" value="${data.settings.weeklyCardioGoal}" />
           </div>
-          <div class="field" style="margin-bottom:0;">
+          <div class="field">
             <label>Daily calorie goal</label>
             <input class="input" id="goal-cal" type="number" min="0" value="${data.settings.calorieGoal}" />
+          </div>
+          <div class="field" style="margin-bottom:0;">
+            <label>Daily macro targets (g) — optional</label>
+            <div class="input-row">
+              <div class="field" style="margin-bottom:0;"><label class="small faint">Protein</label><input class="input" id="goal-protein" type="number" min="0" inputmode="numeric" value="${data.settings.proteinGoal ?? ""}" /></div>
+              <div class="field" style="margin-bottom:0;"><label class="small faint">Carbs</label><input class="input" id="goal-carbs" type="number" min="0" inputmode="numeric" value="${data.settings.carbsGoal ?? ""}" /></div>
+              <div class="field" style="margin-bottom:0;"><label class="small faint">Fat</label><input class="input" id="goal-fat" type="number" min="0" inputmode="numeric" value="${data.settings.fatGoal ?? ""}" /></div>
+            </div>
+            <button type="button" class="btn btn-ghost btn-sm mt-8" id="suggest-macros">Suggest from my calorie goal (30% protein · 40% carbs · 30% fat)</button>
+            <p class="small faint mt-8" style="margin-bottom:0;">Shown as progress bars on the Food page. Leave blank to hide. A rough starting split, not personalised advice.</p>
           </div>
         </div>
       </div>
@@ -201,6 +211,22 @@ export function renderMore(main) {
     });
     goalWaterLitresInput.addEventListener("change", (e) => {
       updateSettings({ waterGoalDrops: litresToDrops(e.target.value) });
+    });
+    for (const [id, key] of [["goal-protein", "proteinGoal"], ["goal-carbs", "carbsGoal"], ["goal-fat", "fatGoal"]]) {
+      document.getElementById(id).addEventListener("change", (e) => {
+        const n = Math.round(Number(e.target.value));
+        updateSettings({ [key]: n > 0 ? n : null });
+        if (!(n > 0)) e.target.value = "";
+      });
+    }
+    document.getElementById("suggest-macros").addEventListener("click", () => {
+      const cal = Number(document.getElementById("goal-cal").value) || data.settings.calorieGoal || 0;
+      if (!cal) return;
+      const g = { proteinGoal: Math.round((cal * 0.3) / 4), carbsGoal: Math.round((cal * 0.4) / 4), fatGoal: Math.round((cal * 0.3) / 9) };
+      updateSettings(g);
+      document.getElementById("goal-protein").value = g.proteinGoal;
+      document.getElementById("goal-carbs").value = g.carbsGoal;
+      document.getElementById("goal-fat").value = g.fatGoal;
     });
     document.getElementById("rest-seconds").addEventListener("change", (e) => {
       const val = Math.min(600, Math.max(0, Math.round(Number(e.target.value) || 0)));

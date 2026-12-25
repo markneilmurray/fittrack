@@ -21,6 +21,9 @@ function emptyProfileData() {
       waterGoalDrops: 8,
       fruitVegGoal: 5,
       restSeconds: 90,
+      proteinGoal: null,
+      carbsGoal: null,
+      fatGoal: null,
     },
     sessions: [],
     calendar: {},
@@ -32,6 +35,7 @@ function emptyProfileData() {
     draft: null,
     favorites: [],
     foodSearches: [],
+    savedMeals: [],
     customTemplates: {},
     userTemplates: [],
     customExercises: [],
@@ -512,6 +516,48 @@ export function setFoodEntryQuantity(id, quantity) {
     entry.quantity = quantity;
   }
   persist();
+}
+
+// ---- Saved meals (a named bundle of entries added to a day in one tap) ----
+
+export function getSavedMeals() {
+  return ensureCache().savedMeals || [];
+}
+
+export function saveMeal({ name, items }) {
+  const d = ensureCache();
+  if (!d.savedMeals) d.savedMeals = [];
+  const meal = {
+    id: uid(),
+    name: name.trim(),
+    items: items.map((i) => ({
+      name: i.name,
+      calories: Number(i.calories) || 0,
+      protein: Number(i.protein) || 0,
+      carbs: Number(i.carbs) || 0,
+      fat: Number(i.fat) || 0,
+      quantity: i.quantity || 1,
+    })),
+  };
+  d.savedMeals.push(meal);
+  persist();
+  return meal;
+}
+
+export function deleteSavedMeal(id) {
+  const d = ensureCache();
+  d.savedMeals = (d.savedMeals || []).filter((m) => m.id !== id);
+  persist();
+}
+
+export function addSavedMealToDay(id, date) {
+  const d = ensureCache();
+  const meal = (d.savedMeals || []).find((m) => m.id === id);
+  if (!meal) return 0;
+  const time = new Date().toTimeString().slice(0, 5);
+  for (const item of meal.items) d.food.push({ id: uid(), date, time, ...item });
+  persist();
+  return meal.items.length;
 }
 
 // ---- Food search cache (past AI lookups, reused to skip repeat AI calls) ----
