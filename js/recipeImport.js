@@ -159,6 +159,12 @@ export async function fetchRecipe(rawUrl) {
     steps: rec.steps || [],
     timeMin: rec.timeMin || null,
     servingsText: rec.servingsText || null,
+    // "2 or 4 servings" / "Serves 4" / "4" -> the first number (the amounts in
+    // the ingredient list are normally for the smaller / stated serving count).
+    serves: (() => {
+      const m = /\d+/.exec(rec.servingsText || "");
+      return m ? Number(m[0]) : null;
+    })(),
     hasNutrition: rec.calories != null,
   };
 }

@@ -40,6 +40,7 @@ function emptyProfileData() {
     foodSearches: [],
     savedMeals: [],
     mealPlan: [],
+    recipes: [],
     customTemplates: {},
     userTemplates: [],
     customExercises: [],
@@ -612,6 +613,142 @@ export function updatePlanItem(id, patch) {
 export function deletePlanItem(id) {
   const d = ensureCache();
   d.mealPlan = (d.mealPlan || []).filter((m) => m.id !== id);
+  persist();
+}
+
+// ---- Sharing the plan between profiles on this device ("eating together") ----
+//
+// A shared meal exists as one copy per profile, linked by a common shareId.
+// The shared details (what, when, recipe, nutrition) are kept identical in
+// every copy; each profile keeps its OWN portions eaten and its own
+// logged/not-logged state, since people log separately.
+//
+// Writes to another profile deliberately do NOT bump its updatedAtMs: cloud
+// sync only ever pushes the profile that's open, and a bumped timestamp could
+// make a stale local copy overwrite newer data from that person's other
+// device. Worst case now is a shared meal not showing up, never lost logs.
+
+const PLAN_SHARED_FIELDS = [
+  "name", "date", "slot", "calories", "protein", "carbs", "fat", "fibre", "sugar", "salt",
+  "url", "host", "image", "ingredients", "steps", "timeMin", "recipeServes", "cookFor",
+];
+
+function mutateProfileData(profileId, fn) {
+  const data = mergeWithDefaults(readJson(dataKey(profileId), emptyProfileData()));
+  fn(data);
+  writeJson(dataKey(profileId), data);
+}
+
+export function getOtherProfiles() {
+  const me = getCurrentProfileId();
+  return listProfiles().filter((p) => p.id !== me);
+}
+
+const shareDefaultKey = () => `fittrack:planShare:${getCurrentProfileId()}`;
+
+// Who new planned meals are shared with by default (remembers the last choice;
+// everyone else on this device until you say otherwise).
+export function getPlanShareDefault() {
+  const others = getOtherProfiles().map((p) => p.id);
+  const saved = readJson(shareDefaultKey(), null);
+  return saved ? saved.filter((id) => others.includes(id)) : others;
+}
+
+export function setPlanShareDefault(ids) {
+  writeJson(shareDefaultKey(), ids);
+}
+
+// Which other profiles currently hold a copy of this shared meal.
+export function profilesSharing(shareId) {
+  if (!shareId) return [];
+  return getOtherProfiles()
+    .filter((p) => (readJson(dataKey(p.id), {}).mealPlan || []).some((m) => m.shareId === shareId))
+    .map((p) => p.id);
+}
+
+// Creates or updates a planned meal and keeps the copies in `shareWith`
+// profiles in step (adding, updating, or removing theirs as needed).
+export function savePlanItem(fields, { id = null, shareWith = [] } = {}) {
+  const d = ensureCache();
+  if (!d.mealPlan) d.mealPlan = [];
+  let item;
+  if (id) {
+    item = d.mealPlan.find((m) => m.id === id);
+    if (!item) return null;
+    Object.assign(item, fields);
+  } else {
+    item = { id: uid(), quantity: 1, loggedEntryId: null, ...fields };
+    d.mealPlan.push(item);
+  }
+  const others = getOtherProfiles().map((p) => p.id);
+  const want = new Set(shareWith.filter((x) => others.includes(x)));
+  if (want.size && !item.shareId) item.shareId = uid();
+  if (item.shareId) {
+    const shared = {};
+    for (const k of PLAN_SHARED_FIELDS) shared[k] = item[k];
+    for (const pid of others) {
+      mutateProfileData(pid, (od) => {
+        od.mealPlan = od.mealPlan || [];
+        const existing = od.mealPlan.find((m) => m.shareId === item.shareId);
+        if (want.has(pid)) {
+          if (existing) Object.assign(existing, shared);
+          else od.mealPlan.push({ id: uid(), quantity: 1, loggedEntryId: null, shareId: item.shareId, ...shared });
+        } else if (existing) {
+          od.mealPlan = od.mealPlan.filter((m) => m !== existing);
+        }
+      });
+    }
+    if (!want.size) delete item.shareId;
+  }
+  persist();
+  return item;
+}
+
+// everyone=true also removes the other profiles' copies of a shared meal.
+export function removePlanItem(id, { everyone = false } = {}) {
+  const d = ensureCache();
+  const item = (d.mealPlan || []).find((m) => m.id === id);
+  if (!item) return;
+  if (everyone && item.shareId) {
+    for (const p of getOtherProfiles()) {
+      mutateProfileData(p.id, (od) => {
+        od.mealPlan = (od.mealPlan || []).filter((m) => m.shareId !== item.shareId);
+      });
+    }
+  }
+  d.mealPlan = d.mealPlan.filter((m) => m.id !== id);
+  persist();
+}
+
+// ---- Favourite recipes (reusable meals with their recipe details) ----
+
+const RECIPE_FIELDS = [
+  "name", "slot", "calories", "protein", "carbs", "fat", "fibre", "sugar", "salt",
+  "url", "host", "image", "ingredients", "steps", "timeMin", "recipeServes",
+];
+
+export function getRecipes() {
+  return ensureCache().recipes || [];
+}
+
+export function findRecipeFor(item) {
+  return getRecipes().find((r) => (item.url && r.url === item.url) || (!item.url && !r.url && r.name === item.name)) || null;
+}
+
+export function saveRecipe(item) {
+  const d = ensureCache();
+  if (!d.recipes) d.recipes = [];
+  const existing = findRecipeFor(item);
+  const fields = {};
+  for (const k of RECIPE_FIELDS) fields[k] = item[k];
+  if (existing) Object.assign(existing, fields);
+  else d.recipes.push({ id: uid(), ...fields });
+  persist();
+}
+
+export function deleteRecipe(id) {
+  const d = ensureCache();
+  d.recipes = (d.recipes || []).filter((r) => r.id !== id);
   persist();
 }
 
