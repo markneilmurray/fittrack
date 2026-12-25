@@ -83,10 +83,17 @@ export const MEAL_SLOTS = [
 
 // Best guess at which meal an "HH:MM" time belongs to.
 export function mealForTime(hhmm) {
-  const h = Number((hhmm || "").slice(0, 2));
-  if (!Number.isFinite(h) || hhmm === "" || hhmm == null) return "snack";
+  if (!hhmm) return "snack";
+  const h = Number(String(hhmm).slice(0, 2));
+  if (!Number.isFinite(h)) return "snack";
+  if (h < 5) return "snack";
   if (h < 11) return "breakfast";
   if (h < 15) return "lunch";
+  if (h < 17) return "snack";
   if (h < 21) return "dinner";
   return "snack";
 }
+
+// Which meal a food-log entry belongs to — older entries (logged before
+// meals existed) are placed by their time of day.
+export const entryMeal = (e) => (MEAL_SLOTS.some((s) => s.id === e.meal) ? e.meal : mealForTime(e.time));

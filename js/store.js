@@ -571,14 +571,14 @@ export function deleteSavedMeal(id) {
   persist();
 }
 
-export function addSavedMealToDay(id, date) {
+export function addSavedMealToDay(id, date, meal) {
   const d = ensureCache();
-  const meal = (d.savedMeals || []).find((m) => m.id === id);
-  if (!meal) return 0;
+  const saved = (d.savedMeals || []).find((m) => m.id === id);
+  if (!saved) return 0;
   const time = new Date().toTimeString().slice(0, 5);
-  for (const item of meal.items) d.food.push({ id: uid(), date, time, ...item });
+  for (const item of saved.items) d.food.push({ id: uid(), date, time, ...(meal ? { meal } : {}), ...item });
   persist();
-  return meal.items.length;
+  return saved.items.length;
 }
 
 // ---- Meal plan (planned meals for upcoming days; can be logged to the food

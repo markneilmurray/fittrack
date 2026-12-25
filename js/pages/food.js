@@ -24,7 +24,7 @@ import {
   addSavedMealToDay,
 } from "../store.js";
 import { compressImage, blobToBase64 } from "../db.js";
-import { todayStr, addDays, formatDate, escapeHtml } from "../utils.js";
+import { todayStr, addDays, formatDate, escapeHtml, MEAL_SLOTS, mealForTime, entryMeal } from "../utils.js";
 import { ring } from "../components/charts.js";
 import { openModal, closeModal, confirmDialog } from "../components/modal.js";
 import { icons } from "../components/icons.js";
@@ -227,14 +227,25 @@ export function renderFood(main) {
       </div>
 
       <div class="section">
-        <div class="section-head"><div class="section-title">Entries</div></div>
-        <div class="stack" id="food-list">
-          ${
-            entries.length
-              ? entries
-                  .map((e) => {
-                    const qty = e.quantity || 1;
-                    return `
+        <div class="section-head">
+          <div class="section-title">Entries</div>
+          <a class="section-link" href="javascript:void(0)" id="copy-day-btn">Copy from a past day</a>
+        </div>
+        <div id="food-list">
+          ${MEAL_SLOTS.map((slot) => {
+            const rows = entries.filter((e) => entryMeal(e) === slot.id);
+            const kcal = rows.reduce((n, e) => n + (Number(e.calories) || 0) * (e.quantity || 1), 0);
+            return `<div style="margin-bottom:14px;">
+              <div class="row-between" style="margin-bottom:6px;">
+                <div style="font-weight:800; font-size:14px;">${slot.label}${rows.length ? ` <span class="small faint" style="font-weight:500;">· ${kcal} kcal</span>` : ""}</div>
+                <button class="btn btn-ghost btn-sm" data-add-slot="${slot.id}" style="padding:4px 8px;">${icons.plus} Add</button>
+              </div>
+              ${
+                rows.length
+                  ? `<div class="stack">${rows
+                      .map((e) => {
+                        const qty = e.quantity || 1;
+                        return `
               <div class="list-item">
                 <div class="list-item-body" data-edit-food="${e.id}" style="cursor:pointer;" title="Tap to edit">
                   <div class="list-item-title">${escapeHtml(e.name)}</div>
@@ -246,12 +257,13 @@ export function renderFood(main) {
                   <button class="btn-icon" data-qty-plus="${e.id}" style="width:32px; height:32px;" title="Add another">${icons.plus}</button>
                   <button class="btn-icon swipe-delete" data-delete="${e.id}">${icons.trash}</button>
                 </div>
-              </div>
-            `;
-                  })
-                  .join("")
-              : `<div class="empty-state">${icons.food}<div class="empty-state-title">Nothing logged</div><p class="small">Add what you ate to keep track of your day.</p></div>`
-          }
+              </div>`;
+                      })
+                      .join("")}</div>`
+                  : `<p class="small faint" style="margin:0 0 0 2px;">Nothing yet</p>`
+              }
+            </div>`;
+          }).join("")}
         </div>
       </div>
 
@@ -268,7 +280,9 @@ export function renderFood(main) {
         draw();
       }
     });
-    document.getElementById("add-food-btn").addEventListener("click", openAddModal);
+    document.getElementById("add-food-btn").addEventListener("click", () => openAddModal());
+    main.querySelectorAll("[data-add-slot]").forEach((b) => b.addEventListener("click", () => openAddModal(b.dataset.addSlot)));
+    document.getElementById("copy-day-btn").addEventListener("click", openCopyModal);
     main.querySelectorAll("[data-quick-add]").forEach((btn) =>
       btn.addEventListener("click", () => {
         const fav = getFoodSearchCache().find((s) => s.id === btn.dataset.quickAdd);
@@ -290,6 +304,7 @@ export function renderFood(main) {
             fibre: fav.fibre ?? null,
             sugar: fav.sugar ?? null,
             salt: fav.salt ?? null,
+            meal: mealForTime(new Date().toTimeString().slice(0, 5)),
             time: new Date().toTimeString().slice(0, 5),
           });
           toast(`Added ${fav.name}`, { type: "success" });
@@ -341,7 +356,7 @@ export function renderFood(main) {
     });
     main.querySelectorAll("[data-add-meal]").forEach((btn) =>
       btn.addEventListener("click", () => {
-        const n = addSavedMealToDay(btn.dataset.addMeal, viewDate);
+        const n = addSavedMealToDay(btn.dataset.addMeal, viewDate, mealForTime(new Date().toTimeString().slice(0, 5)));
         toast(`Added ${n} item${n === 1 ? "" : "s"}`, { type: "success" });
         draw();
       })
@@ -371,6 +386,86 @@ export function renderFood(main) {
         }
       })
     );
+  }
+
+  // The foods you've logged most recently (one row per distinct food), so
+  // repeat meals are one tap.
+  function recentFoods() {
+    const seen = new Set();
+    const out = [];
+    const all = [...getData().food].sort((a, b) => `${b.date} ${b.time || ""}`.localeCompare(`${a.date} ${a.time || ""}`));
+    for (const e of all) {
+      const key = (e.name || "").trim().toLowerCase();
+      if (!key || seen.has(key)) continue;
+      seen.add(key);
+      out.push(e);
+      if (out.length >= 10) break;
+    }
+    return out;
+  }
+
+  // Copy foods from another day (yesterday by default) onto the day you're viewing.
+  function openCopyModal() {
+    let from = addDays(viewDate, -1);
+    const card = openModal(`
+      <div class="modal-title">Copy from a past day</div>
+      <div class="row-between mb-12">
+        <button class="btn-icon" id="cp-prev">${icons.chevronLeft}</button>
+        <div id="cp-label" style="font-weight:800;"></div>
+        <button class="btn-icon" id="cp-next">${icons.chevronRight}</button>
+      </div>
+      <div id="cp-list" class="mb-12"></div>
+      <div class="modal-actions">
+        <button class="btn btn-ghost" data-close-modal>Cancel</button>
+        <button class="btn btn-primary" id="cp-go">Copy</button>
+      </div>
+    `);
+    function paint() {
+      const items = getData().food.filter((f) => f.date === from).sort((a, b) => (a.time || "").localeCompare(b.time || ""));
+      card.querySelector("#cp-label").textContent = from === addDays(viewDate, -1) ? "Yesterday" : formatDate(from);
+      card.querySelector("#cp-next").disabled = addDays(from, 1) >= viewDate;
+      card.querySelector("#cp-go").disabled = !items.length;
+      card.querySelector("#cp-list").innerHTML = items.length
+        ? MEAL_SLOTS.map((slot) => {
+            const rows = items.filter((e) => entryMeal(e) === slot.id);
+            if (!rows.length) return "";
+            return `<div style="font-weight:800; font-size:13px; margin:8px 0 4px;">${slot.label}</div>
+              <div class="stack">${rows
+                .map(
+                  (e) => `<label class="list-item" style="cursor:pointer; padding:8px 12px;">
+                    <input type="checkbox" data-cp="${e.id}" checked style="width:20px;height:20px;" />
+                    <div class="list-item-body"><div class="list-item-title" style="font-size:14px;">${escapeHtml(e.name)}${(e.quantity || 1) > 1 ? ` ×${e.quantity}` : ""}</div>
+                    <div class="list-item-sub">${(Number(e.calories) || 0) * (e.quantity || 1)} kcal</div></div>
+                  </label>`
+                )
+                .join("")}</div>`;
+          }).join("")
+        : `<p class="small faint">Nothing was logged on this day.</p>`;
+    }
+    card.querySelector("#cp-prev").addEventListener("click", () => {
+      from = addDays(from, -1);
+      paint();
+    });
+    card.querySelector("#cp-next").addEventListener("click", () => {
+      if (addDays(from, 1) < viewDate) from = addDays(from, 1);
+      paint();
+    });
+    card.querySelector("#cp-go").addEventListener("click", () => {
+      const ids = new Set([...card.querySelectorAll("[data-cp]:checked")].map((c) => c.dataset.cp));
+      const picked = getData().food.filter((f) => f.date === from && ids.has(f.id));
+      if (!picked.length) {
+        toast("Tick at least one item");
+        return;
+      }
+      for (const e of picked) {
+        const { id, date, ...rest } = e;
+        addFoodEntry({ ...rest, meal: entryMeal(e), date: viewDate });
+      }
+      closeModal();
+      toast(`Copied ${picked.length} item${picked.length === 1 ? "" : "s"}`, { type: "success" });
+      draw();
+    });
+    paint();
   }
 
   // Pick which of the day's entries make up a meal, give it a name.
@@ -461,6 +556,9 @@ export function renderFood(main) {
         <div class="field"><label>Sugar (g)</label><input class="input" id="e-sugar" type="number" min="0" step="0.1" value="${entry.sugar ?? ""}" /></div>
         <div class="field"><label>Salt (g)</label><input class="input" id="e-salt" type="number" min="0" step="0.1" value="${entry.salt ?? ""}" /></div>
       </div>
+      <div class="field"><label>Meal</label>
+        <div class="row" style="gap:8px; flex-wrap:wrap;">${MEAL_SLOTS.map((s) => `<div class="chip ${s.id === entryMeal(entry) ? "active" : ""}" data-e-meal="${s.id}">${s.label}</div>`).join("")}</div>
+      </div>
       <div class="input-row">
         <div class="field"><label>Date</label><input class="input" id="e-date" type="date" value="${entry.date}" /></div>
         <div class="field"><label>Time</label><input class="input" id="e-time" type="time" value="${entry.time || ""}" /></div>
@@ -470,6 +568,13 @@ export function renderFood(main) {
         <button class="btn btn-primary" id="e-save">Save</button>
       </div>
     `);
+    let editMeal = entryMeal(entry);
+    card.querySelectorAll("[data-e-meal]").forEach((c) =>
+      c.addEventListener("click", () => {
+        editMeal = c.dataset.eMeal;
+        card.querySelectorAll("[data-e-meal]").forEach((x) => x.classList.toggle("active", x === c));
+      })
+    );
     card.querySelector("#e-save").addEventListener("click", () => {
       const name = card.querySelector("#e-name").value.trim();
       if (!name) {
@@ -486,6 +591,7 @@ export function renderFood(main) {
         sugar: numOrNull(card.querySelector("#e-sugar").value),
         salt: numOrNull(card.querySelector("#e-salt").value),
         quantity: Math.max(1, Math.round(Number(card.querySelector("#e-qty").value) || 1)),
+        meal: editMeal,
         date: card.querySelector("#e-date").value || entry.date,
         time: card.querySelector("#e-time").value,
       });
@@ -494,10 +600,20 @@ export function renderFood(main) {
     });
   }
 
-  function openAddModal() {
+  function openAddModal(initialMeal) {
+    let addMeal = initialMeal || mealForTime(new Date().toTimeString().slice(0, 5));
+    const recent = recentFoods();
     const card = openModal(
       `
       <div class="modal-title">Add food</div>
+      <div class="row" style="gap:8px; flex-wrap:wrap; margin-bottom:12px;">${MEAL_SLOTS.map((s) => `<div class="chip ${s.id === addMeal ? "active" : ""}" data-a-meal="${s.id}">${s.label}</div>`).join("")}</div>
+      ${
+        recent.length
+          ? `<div class="field"><label>Recent — tap to add</label><div class="row" style="gap:6px; flex-wrap:wrap;">${recent
+              .map((r, i) => `<button type="button" class="chip" data-recent="${i}" style="max-width:100%; text-align:left;">${escapeHtml(r.name)} · ${(Number(r.calories) || 0) * 1} kcal</button>`)
+              .join("")}</div></div>`
+          : ""
+      }
       <div class="field">
         <label>Food / meal</label>
         <input class="input" id="f-name" placeholder="e.g. Chicken salad, a bourbon biscuit, cup of tea" autocomplete="off" />
@@ -543,6 +659,34 @@ export function renderFood(main) {
     );
 
     function setup(card) {
+      card.querySelectorAll("[data-a-meal]").forEach((c) =>
+        c.addEventListener("click", () => {
+          addMeal = c.dataset.aMeal;
+          card.querySelectorAll("[data-a-meal]").forEach((x) => x.classList.toggle("active", x === c));
+        })
+      );
+      card.querySelectorAll("[data-recent]").forEach((c) =>
+        c.addEventListener("click", () => {
+          const r = recent[Number(c.dataset.recent)];
+          if (!r) return;
+          addFoodEntry({
+            date: viewDate,
+            name: r.name,
+            calories: r.calories,
+            protein: r.protein,
+            carbs: r.carbs,
+            fat: r.fat,
+            fibre: r.fibre ?? null,
+            sugar: r.sugar ?? null,
+            salt: r.salt ?? null,
+            meal: addMeal,
+            time: new Date().toTimeString().slice(0, 5),
+          });
+          closeModal();
+          toast(`Added ${r.name} to ${MEAL_SLOTS.find((s) => s.id === addMeal).label.toLowerCase()}`, { type: "success" });
+          draw();
+        })
+      );
       const nameInput = card.querySelector("#f-name");
       const suggestionsBox = card.querySelector("#food-suggestions");
       // Tracks the fruit/veg portions of whatever's currently filled in
@@ -812,6 +956,7 @@ export function renderFood(main) {
           fibre: numOrNull(card.querySelector("#f-fibre").value),
           sugar: numOrNull(card.querySelector("#f-sugar").value),
           salt: numOrNull(card.querySelector("#f-salt").value),
+          meal: addMeal,
           time: card.querySelector("#f-time").value,
         };
         addFoodEntry(entry);
