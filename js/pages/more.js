@@ -104,6 +104,7 @@ export function renderMore(main) {
           <div class="field">
             <label>Daily calorie goal</label>
             <input class="input" id="goal-cal" type="number" min="0" value="${data.settings.calorieGoal}" />
+            <p class="small faint mt-8" style="margin-bottom:0;">Not sure what to set? <a href="#/progress">See a suggestion based on your own food and weight data</a>.</p>
           </div>
           <div class="field" style="margin-bottom:0;">
             <label>Daily macro targets (g) — optional</label>

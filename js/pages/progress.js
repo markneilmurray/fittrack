@@ -1,4 +1,6 @@
-import { getData, getAllExercises } from "../store.js";
+import { getData, getAllExercises, updateSettings } from "../store.js";
+import { estimateTarget } from "../adaptive.js";
+import { toast } from "../components/toast.js";
 import { lineChart, barChart } from "../components/charts.js";
 import { findPRs, e1rm, personalBests } from "../records.js";
 import { todayStr, addDays, startOfWeek, escapeHtml } from "../utils.js";
@@ -181,6 +183,11 @@ export function renderProgress(main) {
       </div>
 
       <div class="section">
+        <div class="section-title mb-8">Calorie target check</div>
+        ${targetCardHtml(estimateTarget(data, today), data.settings)}
+      </div>
+
+      <div class="section">
         <div class="section-title mb-8">Calories &amp; body weight</div>
         <div class="card">
           <div class="small muted mb-8">Average daily calories (days you logged)${goal ? ` · goal ${goal}` : ""}</div>
@@ -191,6 +198,18 @@ export function renderProgress(main) {
       </div>
     `;
 
+    main.querySelector("#apply-target")?.addEventListener("click", (e) => {
+      const kcal = Number(e.currentTarget.dataset.kcal);
+      updateSettings({ calorieGoal: kcal });
+      const macros = getData().settings;
+      toast(
+        macros.proteinGoal || macros.carbsGoal || macros.fatGoal
+          ? `Daily target set to ${kcal} kcal. Your macro targets weren't changed — re-check them in More → Goals`
+          : `Daily target set to ${kcal} kcal`,
+        { type: "success", duration: 4500 }
+      );
+      draw();
+    });
     main.querySelectorAll("[data-range]").forEach((c) =>
       c.addEventListener("click", () => {
         range = Number(c.dataset.range);
@@ -209,4 +228,56 @@ export function renderProgress(main) {
     });
   }
   draw();
+}
+
+const fmt = (n) => Number(n).toLocaleString();
+
+// The "Calorie target check" card — see adaptive.js for how it's worked out.
+function targetCardHtml(est, settings) {
+  const unit = est.unit;
+  if (est.status === "needs-data") {
+    const row = (label, have, need, extra = "") => {
+      const pct = Math.min(100, Math.round((have / need) * 100));
+      return `<div style="margin-bottom:10px;">
+        <div class="row-between small"><span style="font-weight:700;">${label}</span><span class="muted">${have} / ${need}${extra}</span></div>
+        <div style="height:6px; border-radius:99px; background:var(--surface-2); margin-top:4px; overflow:hidden;"><div style="height:100%; width:${pct}%; background:${pct >= 100 ? "var(--success)" : "var(--primary)"};"></div></div>
+      </div>`;
+    };
+    return `<div class="card">
+      <p class="small muted" style="margin-top:0;">I can work out a calorie target from your own results — what you eat vs. how your weight actually moves — once there's about four weeks to go on:</p>
+      ${row("Days with food logged (last 4 weeks)", est.foodDays, est.need.foodDays)}
+      ${row("Weigh-ins", est.weighIns, est.need.weighIns)}
+      ${row("Days between first and last weigh-in", est.spanDays, est.need.spanDays)}
+      <p class="small faint" style="margin-bottom:0;">Log everything you eat (even the bad days) and weigh yourself a couple of times a week.</p>
+    </div>`;
+  }
+  if (est.status === "implausible") {
+    return `<div class="card"><p class="small" style="margin:0;">The numbers don't add up yet — they suggest burning about ${fmt(est.burnPerDay)} kcal a day, which usually means some days weren't fully logged. I'd rather not give a target from that. Keep logging everything for a couple more weeks.</p></div>`;
+  }
+  const rate = est.kgPerWeek;
+  const rateText = Math.abs(rate) < 0.05 ? "roughly steady" : `${rate > 0 ? "up" : "down"} ${Math.abs(rate)} ${unit} a week`;
+  const goalTxt = settings.goalBodyWeight ? `${settings.goalBodyWeight} ${unit}` : "";
+  const why =
+    est.direction === "lose"
+      ? `That includes a gentle ${fmt(Math.abs(est.adjustment))} kcal a day deficit towards ${goalTxt}${est.weeksToGoal ? ` — roughly ${est.weeksToGoal} weeks at your current pace` : ""}.`
+      : est.direction === "gain"
+        ? `That includes a gentle ${fmt(est.adjustment)} kcal a day surplus towards ${goalTxt}.`
+        : `That's about what it takes to hold your weight${goalTxt ? ` (you're at your ${goalTxt} goal)` : ""}.`;
+  const action = est.close
+    ? `<div class="small" style="color:var(--success); font-weight:700;">${icons.check} Your current target of ${fmt(est.current)} kcal is about right.</div>`
+    : `<div class="small muted mb-8">Your target now: ${est.current ? fmt(est.current) + " kcal" : "not set"}</div>
+       <button class="btn btn-primary btn-block" id="apply-target" data-kcal="${est.suggested}">Use ${fmt(est.suggested)} kcal</button>
+       <p class="small faint mt-8" style="margin-bottom:0;">Nothing changes unless you tap this. You can edit it any time in More → Goals.</p>`;
+  return `<div class="card">
+    <p class="small muted" style="margin:0 0 12px;">Over the last 4 weeks you logged an average of <b>${fmt(est.avgIntake)} kcal</b> a day, and your weight trend is <b>${rateText}</b> (about ${est.trendWeight} ${unit} now). That points to you burning around <b>${fmt(est.burnPerDay)} kcal</b> a day${est.avgBurned ? `, including about ${est.avgBurned} from exercise you've logged` : ""}.</p>
+    <div style="background:var(--surface-2); border-radius:12px; padding:12px; margin-bottom:12px;">
+      <div class="small muted">Suggested daily target</div>
+      <div style="font-size:26px; font-weight:800;">${fmt(est.suggested)} kcal</div>
+      <div class="small muted">before exercise — workouts you log add to it each day on the Food page</div>
+    </div>
+    <p class="small" style="margin:0 0 10px;">${why}</p>
+    ${est.flooredAt ? `<p class="small" style="color:var(--warning);">⚠ That worked out below ${fmt(est.flooredAt)} kcal, which is too low to recommend, so it's held at ${fmt(est.flooredAt)}. If you really burn this little, double-check that everything is being logged.</p>` : ""}
+    ${action}
+    <p class="small faint mt-8" style="margin-bottom:0;">Based on ${est.foodDays} logged days and ${est.weighIns} weigh-ins (${est.confidence} confidence). It's only as accurate as your logging — missed meals make it come out too low. A general guide, not medical advice; not for under-18s, pregnancy or medical conditions.</p>
+  </div>`;
 }
