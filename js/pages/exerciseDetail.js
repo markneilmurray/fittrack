@@ -3,6 +3,7 @@ import { navigate } from "../router.js";
 import { lineChart } from "../components/charts.js";
 import { icons } from "../components/icons.js";
 import { toast } from "../components/toast.js";
+import { personalBests } from "../records.js";
 import { escapeHtml, titleCase, exerciseThumbHtml } from "../utils.js";
 
 export function renderExerciseDetail(main, id) {
@@ -31,6 +32,8 @@ export function renderExerciseDetail(main, id) {
     })
     .filter(Boolean)
     .sort((a, b) => a.x - b.x);
+
+  const pbs = ex.category === "cardio" ? null : personalBests(data.sessions, ex.id);
 
   function draw() {
     main.innerHTML = `
@@ -62,6 +65,18 @@ export function renderExerciseDetail(main, id) {
           ? `<div class="last-time-pill">${icons.flame} Last time: ${
               last.weight != null ? `${last.weight} ${unit} × ${last.reps} reps` : `${last.durationMin} min`
             }</div>`
+          : ""
+      }
+
+      ${
+        pbs && pbs.heaviest
+          ? `<div class="section mt-16">
+              <div class="section-title mb-8">Personal bests 🏆</div>
+              <div class="grid-2">
+                <div class="stat-tile"><div class="stat-tile-value">${pbs.heaviest.weight} ${unit}</div><div class="stat-tile-label">Heaviest · ${pbs.heaviest.reps} rep${pbs.heaviest.reps === 1 ? "" : "s"}</div></div>
+                <div class="stat-tile"><div class="stat-tile-value">${Math.round(pbs.strongest.e1rm * 10) / 10} ${unit}</div><div class="stat-tile-label">Est. 1-rep max</div></div>
+              </div>
+            </div>`
           : ""
       }
 

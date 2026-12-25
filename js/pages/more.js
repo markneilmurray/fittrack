@@ -122,6 +122,17 @@ export function renderMore(main) {
       </div>
 
       <div class="section">
+        <div class="section-title mb-8">Workouts</div>
+        <div class="card">
+          <div class="field" style="margin-bottom:0;">
+            <label>Rest timer between sets (seconds)</label>
+            <input class="input" id="rest-seconds" type="number" min="0" max="600" step="15" inputmode="numeric" value="${data.settings.restSeconds ?? 90}" />
+            <p class="small faint mt-8" style="margin-bottom:0;">Starts when you tick a set done. 0 turns it off.</p>
+          </div>
+        </div>
+      </div>
+
+      <div class="section">
         <div class="section-title mb-8">Fruit &amp; veg</div>
         <div class="card">
           <div class="field" style="margin-bottom:0;">
@@ -190,6 +201,11 @@ export function renderMore(main) {
     });
     goalWaterLitresInput.addEventListener("change", (e) => {
       updateSettings({ waterGoalDrops: litresToDrops(e.target.value) });
+    });
+    document.getElementById("rest-seconds").addEventListener("change", (e) => {
+      const val = Math.min(600, Math.max(0, Math.round(Number(e.target.value) || 0)));
+      e.target.value = val;
+      updateSettings({ restSeconds: val });
     });
     document.getElementById("goal-fruitveg").addEventListener("change", (e) => {
       const val = Math.max(5, Number(e.target.value) || 5);

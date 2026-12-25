@@ -4,6 +4,8 @@ import { icons } from "../components/icons.js";
 import { confirmDialog } from "../components/modal.js";
 import { toast } from "../components/toast.js";
 import { escapeHtml, exerciseThumbHtml } from "../utils.js";
+import { createRestTimer } from "../components/restTimer.js";
+import { priorBest, e1rm, findPRs } from "../records.js";
 
 function exerciseOf(id) {
   return getAllExercises().find((e) => e.id === id);
@@ -16,6 +18,9 @@ export function renderActiveSession(main) {
     return;
   }
   const unit = getData().settings.unit;
+  const restTimer = createRestTimer();
+  // Sets already flagged as a PR this workout, so the badge survives a redraw.
+  const prExercises = new Set();
 
   function persist() {
     setDraft(draft);
@@ -64,13 +69,14 @@ export function renderActiveSession(main) {
     const last = getLastPerformance(e.exerciseId);
     if (e.type === "strength") {
       return `
-        <div class="session-ex-row">
+        <div class="session-ex-row" data-ex-card="${i}">
           <div class="session-ex-head">
             ${exerciseThumbHtml({ images: ex.images, className: "session-ex-thumb", alt: ex.name, placeholderIcon: ex.category === "cardio" ? icons.heart : icons.dumbbell })}
             <div class="spacer">
               <div class="session-ex-name">${escapeHtml(ex.name)}</div>
               <div class="session-ex-sub">Target ${e.targetReps} reps</div>
               ${last ? `<div class="last-time-pill">${icons.flame} Last: ${last.weight} ${unit} × ${last.reps}</div>` : ""}
+              ${prExercises.has(i) ? `<div class="pr-pill">🏆 New PR</div>` : ""}
             </div>
           </div>
           <table class="set-table">
@@ -123,6 +129,45 @@ export function renderActiveSession(main) {
     `;
   }
 
+  // Ticking a set done with the boxes left empty = "same as last time":
+  // copy the previous set in this workout, else what you lifted last session.
+  function autofillSet(exercise, ei, si) {
+    const set = exercise.sets[si];
+    const prev = si > 0 ? exercise.sets[si - 1] : null;
+    const last = getLastPerformance(exercise.exerciseId);
+    const fill = (field, value) => {
+      if (set[field] !== "" && set[field] != null) return;
+      if (value === "" || value == null) return;
+      set[field] = String(value);
+      const input = main.querySelector(`[data-ex="${ei}"][data-set="${si}"][data-field="${field}"]`);
+      if (input) input.value = set[field];
+    };
+    fill("weight", prev?.weight || last?.weight);
+    fill("reps", prev?.reps || last?.reps);
+  }
+
+  // Flags a set that beats everything lifted before (history + earlier sets
+  // today) — only when there's history to beat.
+  function checkPR(exercise, ei, si) {
+    const set = exercise.sets[si];
+    if (!(Number(set.weight) > 0 && Number(set.reps) > 0)) return;
+    const before = priorBest(getData().sessions, exercise.exerciseId);
+    if (!before) return;
+    const mine = e1rm(set.weight, set.reps);
+    const earlierToday = exercise.sets
+      .slice(0, si)
+      .filter((s) => s.done && Number(s.weight) > 0 && Number(s.reps) > 0)
+      .map((s) => e1rm(s.weight, s.reps));
+    const bar = Math.max(before.e1rm, ...earlierToday);
+    if (mine <= bar + 1e-9) return;
+    toast(`🏆 New PR! ${set.weight} ${unit} × ${set.reps}`, { type: "success" });
+    if (!prExercises.has(ei)) {
+      prExercises.add(ei);
+      const head = main.querySelector(`[data-ex-card="${ei}"] .spacer`);
+      if (head) head.insertAdjacentHTML("beforeend", `<div class="pr-pill">🏆 New PR</div>`);
+    }
+  }
+
   function attachHandlers() {
     main.querySelectorAll("[data-field]").forEach((input) =>
       input.addEventListener("input", () => {
@@ -135,8 +180,14 @@ export function renderActiveSession(main) {
     main.querySelectorAll("[data-toggle-set]").forEach((btn) =>
       btn.addEventListener("click", () => {
         const [ei, si] = btn.dataset.toggleSet.split(":").map(Number);
-        const set = draft.exercises[ei].sets[si];
+        const exercise = draft.exercises[ei];
+        const set = exercise.sets[si];
         set.done = !set.done;
+        if (set.done) {
+          autofillSet(exercise, ei, si);
+          checkPR(exercise, ei, si);
+          restTimer.start(getData().settings.restSeconds ?? 90);
+        }
         persist();
         btn.classList.toggle("done", set.done);
         updateProgress();
@@ -163,6 +214,7 @@ export function renderActiveSession(main) {
     document.getElementById("cancel-btn").addEventListener("click", async () => {
       const ok = await confirmDialog("Discard this workout? Nothing will be saved.", { okLabel: "Discard" });
       if (ok) {
+        restTimer.stop();
         clearDraft();
         navigate("/dashboard");
       }
@@ -183,11 +235,18 @@ export function renderActiveSession(main) {
       type: determineType(),
       exercises: draft.exercises,
     };
-    addSession(session);
+    restTimer.stop();
+    const saved = addSession(session);
+    const prs = findPRs(saved, getData().sessions);
     clearDraft();
-    toast("Workout saved 💪", { type: "success" });
+    toast(prs.length ? `Workout saved 💪 — ${prs.length} new PR${prs.length > 1 ? "s" : ""} 🏆` : "Workout saved 💪", {
+      type: "success",
+      duration: prs.length ? 4000 : 2600,
+    });
     navigate("/dashboard");
   }
 
   draw();
+  // Router calls this when leaving the page so the rest bar never lingers.
+  return () => restTimer.stop();
 }

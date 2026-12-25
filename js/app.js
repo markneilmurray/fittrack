@@ -113,7 +113,7 @@ route(
     const token = getNavToken();
     const { renderActiveSession } = await import("./pages/activeSession.js");
     if (!isCurrentNav(token)) return;
-    renderActiveSession(main);
+    return renderActiveSession(main);
   })
 );
 

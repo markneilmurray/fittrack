@@ -20,6 +20,7 @@ function emptyProfileData() {
       goalBodyWeight: null,
       waterGoalDrops: 8,
       fruitVegGoal: 5,
+      restSeconds: 90,
     },
     sessions: [],
     calendar: {},
