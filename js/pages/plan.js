@@ -315,7 +315,7 @@ export function renderPlan(main) {
           <input class="input" id="pl-url" autocapitalize="off" autocorrect="off" placeholder="Paste a link, or type a dish name" value="${escapeHtml(recipe.url)}" />
           <button type="button" class="btn btn-secondary" id="pl-fetch" style="flex:0 0 auto;">Fetch</button>
         </div>
-        <p class="small faint mt-8" id="pl-status" style="margin-bottom:0;">Pulls in the photo, nutrition and ingredients. For Gousto this week’s menu, type the dish name. Only the link or name is sent (via Jina or Microlink).</p>
+        <p class="small faint mt-8" id="pl-status" style="margin-bottom:0;">Pulls in the photo, nutrition and ingredients. For Gousto, paste the dish’s share link or type its name. Only the link or name is sent (via Jina or Microlink).</p>
         <div id="pl-preview" class="mt-8"></div>
       </div>
       <div class="field"><label>Meal name</label><input class="input" id="pl-name" value="${escapeHtml(seed.name || "")}" placeholder="e.g. Chicken biryani" autocomplete="off" /></div>

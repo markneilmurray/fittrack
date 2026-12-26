@@ -1,11 +1,13 @@
 // Turn a recipe link (or a Gousto dish name) into a meal-plan entry. Browsers
 // can't read other websites directly (CORS), so it goes through a reader:
 //
-//  * Gousto: their own recipe data (nutrition per portion, ingredients, method)
-//    read via Jina Reader (https://r.jina.ai — free, ~20 reads a minute).
-//    This is an unofficial Gousto endpoint, so it could change. Gousto's weekly
-//    menu pop-ups have no link of their own, hence lookup by dish name; brand
-//    new dishes may not be in their cookbook yet.
+//  * Gousto: their own recipe data (nutrition per portion, ingredients) read
+//    via Jina Reader (https://r.jina.ai — free, ~20 reads a minute). These are
+//    unofficial Gousto endpoints, so they could change. Two sources:
+//      - a share link (/menu?uuid=...) reads that exact dish from the menu
+//        service, which has no method;
+//      - a cookbook link or a dish name reads the cookbook, which has the
+//        method but may lack brand new dishes.
 //  * Other sites: Microlink (https://microlink.io — free tier, only a handful
 //    of reads a day), which returns the page's schema.org "Recipe" data.
 //
@@ -18,7 +20,11 @@ const API = "https://api.microlink.io/";
 export function cleanUrl(input) {
   let s = (input || "").trim();
   if (!s) return null;
-  if (!/^https?:\/\//i.test(s)) s = "https://" + s;
+  // Share sheets often copy a sentence with the link inside it.
+  const embedded = /https?:\/\/\S+/i.exec(s);
+  if (embedded) s = embedded[0];
+  else if (/\s/.test(s)) return null;
+  else s = "https://" + s;
   try {
     const u = new URL(s);
     return /^https?:$/.test(u.protocol) && u.hostname.includes(".") ? u.toString() : null;
@@ -103,6 +109,7 @@ function parseRecipe(ld) {
 
 const READER = "https://r.jina.ai/";
 const GOUSTO_API = "https://production-api.gousto.co.uk/cmsreadbroker/v1/recipe/";
+const GOUSTO_MENU_API = "https://production-api.gousto.co.uk/experience/choice/menu/v1/recipes/";
 
 const slugify = (s) =>
   s
@@ -125,12 +132,17 @@ function goustoUrlSlug(url) {
   return parts[0] === "cookbook" && parts.length >= 3 ? parts[parts.length - 1] : null;
 }
 
-// Returns the recipe entry, or null if Gousto has no recipe at that slug.
-async function readGousto(slug) {
+// The dish a Gousto share link points at.
+function goustoMenuId(url) {
+  const id = new URL(url).searchParams.get("uuid") || "";
+  return /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(id) ? id : null;
+}
+
+async function readJson(apiUrl) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), 20000);
   try {
-    const res = await fetch(READER + GOUSTO_API + encodeURIComponent(slug), {
+    const res = await fetch(READER + apiUrl, {
       headers: { "X-Return-Format": "text" },
       signal: ctrl.signal,
     });
@@ -140,11 +152,50 @@ async function readGousto(slug) {
     // rejects inside strings, so flatten them to spaces first.
     const text = await res.text();
     const body = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1).replace(/[\u0000-\u001f]+/g, " ");
-    const json = JSON.parse(body);
-    return json.data?.entry || null;
+    return JSON.parse(body);
   } finally {
     clearTimeout(timer);
   }
+}
+
+// Each returns null if Gousto has no recipe there.
+const readGousto = async (slug) => (await readJson(GOUSTO_API + encodeURIComponent(slug))).data?.entry || null;
+
+async function readGoustoMenu(id) {
+  const json = await readJson(`${GOUSTO_MENU_API}${id}?numPortions=2`);
+  return json.id && json.nutrition ? json : null;
+}
+
+function goustoMenuRecipe(m, url) {
+  const per = new Map((m.nutrition?.list || []).map((row) => [row.name.trim().toLowerCase(), num(row.perServing)]));
+  const get = (label) => per.get(label) ?? null;
+  const crops = m.images?.[0]?.crops || [];
+  const list = m.ingredients || {};
+  const ingredients = [...(list.included || []), ...(list.notIncluded || [])]
+    .map((i) => String(i?.text ?? i).trim())
+    .filter((t) => t && t !== "Water");
+  const serves = Number(/\d+/.exec(list.title || "")?.[0]) || 2;
+  const time = m.tagGroups?.cooking?.find((t) => t.type === "cookingTime")?.text;
+  return {
+    url,
+    host: "gousto.co.uk",
+    name: m.title,
+    image: (crops.find((c) => c.width === 700) || crops[0])?.url || null,
+    description: m.description || null,
+    calories: get("energy (kcal)"),
+    protein: get("protein (g)"),
+    carbs: get("carbohydrate (g)"),
+    fat: get("fat (g)"),
+    fibre: get("fibre (g)"),
+    sugar: get("of which sugars (g)"),
+    salt: get("salt (g)"),
+    ingredients,
+    steps: [],
+    timeMin: parseInt(time, 10) || null,
+    servingsText: `${serves} servings`,
+    serves,
+    hasNutrition: get("energy (kcal)") != null,
+  };
 }
 
 function goustoRecipe(entry, slug) {
@@ -197,7 +248,7 @@ async function findGousto(slugs) {
 }
 
 const NOT_IN_COOKBOOK =
-  "Gousto's cookbook has no recipe by that name (brand new menu dishes often aren't there yet). Check the spelling, type the nutrition in from Gousto's pop-up, or tap “Estimate nutrition with AI”.";
+  "Gousto's cookbook has no recipe by that name (brand new dishes often aren't there yet). Paste the dish's share link from Gousto instead (it has “uuid=” in it).";
 
 async function callMicrolink(url, prerender) {
   const q = new URLSearchParams({ url });
@@ -228,14 +279,30 @@ async function callMicrolink(url, prerender) {
 // hasNutrition }.
 export async function fetchRecipe(input, { name = "" } = {}) {
   const text = (input || "").trim();
-  const url = text && !/\s/.test(text) ? cleanUrl(text) : null;
+  const url = cleanUrl(text);
   const dish = (url ? name : text || name).trim();
 
   if (!url || isGousto(url)) {
+    const id = url ? goustoMenuId(url) : null;
+    if (id) {
+      let menu = null;
+      try {
+        menu = await readGoustoMenu(id);
+      } catch (err) {
+        if (!dish) throw new Error(`Couldn't reach Gousto's recipes just now (${err.message}). Try again shortly.`);
+      }
+      if (menu) {
+        const recipe = goustoMenuRecipe(menu, url);
+        // If the cookbook has it too, borrow the method and its permanent page.
+        const book = await findGousto(nameSlugs(menu.title)).catch(() => null);
+        return book ? { ...recipe, url: book.url, steps: book.steps } : recipe;
+      }
+      if (!dish) throw new Error("Gousto no longer has a recipe at that link. Type the dish name in “Meal name”, then tap Fetch.");
+    }
     const slug = url ? goustoUrlSlug(url) : null;
     if (!slug && !dish) {
       throw new Error(
-        "That link is Gousto's menu, not one recipe (the menu pop-ups don't have their own link). Type the dish name in “Meal name”, then tap Fetch."
+        "That link is Gousto's whole menu, not one dish. Paste the dish's share link (it has “uuid=” in it), or type the dish name in “Meal name” and tap Fetch."
       );
     }
     let found = null;
