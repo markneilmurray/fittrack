@@ -14,7 +14,7 @@ const UNITS = {
   cup: "cup", cups: "cup", oz: "oz", lb: "lb", lbs: "lb",
   pinch: "pinch", clove: "clove", cloves: "clove", piece: "piece", pieces: "piece",
   slice: "slice", slices: "slice", can: "can", cans: "can", tin: "can", tins: "can",
-  unit: "", units: "", handful: "handful", bunch: "bunch", sprig: "sprig", sprigs: "sprig",
+  unit: "", units: "", pc: "", pcs: "", handful: "handful", bunch: "bunch", sprig: "sprig", sprigs: "sprig",
 };
 // Convert to a base unit so 250 g + 1 kg add up.
 const TO_BASE = { kg: ["g", 1000], l: ["ml", 1000], cl: ["ml", 10] };
@@ -82,6 +82,7 @@ export function parseIngredient(raw) {
     .trim()
     .toLowerCase();
   if (!name) name = String(raw).toLowerCase().trim();
+  if (qty == null && mult > 1) qty = 1; // "Spring onion x2" means two of them
   return { name, qty: qty == null ? null : qty * mult, unit, mult };
 }
 

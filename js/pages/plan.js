@@ -1,3 +1,4 @@
+import { cleanUrl } from "../recipeImport.js";
 import {
   getMealPlan,
   savePlanItem,
@@ -309,12 +310,12 @@ export function renderPlan(main) {
       <div class="modal-title">${editing ? "Edit planned meal" : "Plan a meal"}</div>
       ${!editing && getRecipes().length ? `<button type="button" class="btn btn-ghost btn-sm mb-12" id="pl-favs">${icons.star} Pick from favourite recipes</button>` : ""}
       <div class="field">
-        <label>Recipe link (optional)</label>
+        <label>Recipe link or Gousto dish name (optional)</label>
         <div class="input-row">
-          <input class="input" id="pl-url" inputmode="url" autocapitalize="off" autocorrect="off" placeholder="Paste a Gousto (or other recipe) link" value="${escapeHtml(recipe.url)}" />
+          <input class="input" id="pl-url" autocapitalize="off" autocorrect="off" placeholder="Paste a link, or type a dish name" value="${escapeHtml(recipe.url)}" />
           <button type="button" class="btn btn-secondary" id="pl-fetch" style="flex:0 0 auto;">Fetch</button>
         </div>
-        <p class="small faint mt-8" id="pl-status" style="margin-bottom:0;">Pulls in the photo, nutrition and ingredients when the site shares them. The link is read via Microlink; nothing else is sent.</p>
+        <p class="small faint mt-8" id="pl-status" style="margin-bottom:0;">Pulls in the photo, nutrition and ingredients. For Gousto this week’s menu, type the dish name. Only the link or name is sent (via Jina or Microlink).</p>
         <div id="pl-preview" class="mt-8"></div>
       </div>
       <div class="field"><label>Meal name</label><input class="input" id="pl-name" value="${escapeHtml(seed.name || "")}" placeholder="e.g. Chicken biryani" autocomplete="off" /></div>
@@ -401,7 +402,8 @@ export function renderPlan(main) {
       const btn = $("#pl-fetch");
       const status = $("#pl-status");
       const link = $("#pl-url").value.trim();
-      if (!link) {
+      const typedName = $("#pl-name").value.trim();
+      if (!link && !typedName) {
         $("#pl-url").focus();
         return;
       }
@@ -411,7 +413,7 @@ export function renderPlan(main) {
       status.textContent = "Reading the recipe…";
       try {
         const { fetchRecipe } = await import("../recipeImport.js");
-        const r = await fetchRecipe(link);
+        const r = await fetchRecipe(link, { name: typedName });
         Object.assign(recipe, { url: r.url, host: r.host, image: r.image || "", ingredients: r.ingredients, steps: r.steps, timeMin: r.timeMin });
         $("#pl-url").value = r.url;
         if (!$("#pl-name").value.trim()) $("#pl-name").value = r.name;
@@ -436,6 +438,16 @@ export function renderPlan(main) {
         btn.disabled = false;
         btn.textContent = "Fetch";
       }
+    });
+
+    // Pasting a link (or pressing Enter) fetches straight away.
+    $("#pl-url").addEventListener("paste", () =>
+      setTimeout(() => {
+        if (cleanUrl($("#pl-url").value)) $("#pl-fetch").click();
+      }, 0)
+    );
+    $("#pl-url").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") $("#pl-fetch").click();
     });
 
     $("#pl-ai").addEventListener("click", async () => {
@@ -487,7 +499,7 @@ export function renderPlan(main) {
         fibre: numOrNull($("#pl-fibre").value),
         sugar: numOrNull($("#pl-sugar").value),
         salt: numOrNull($("#pl-salt").value),
-        url: recipe.url || $("#pl-url").value.trim(),
+        url: recipe.url || cleanUrl($("#pl-url").value) || "",
         host: recipe.host,
         image: recipe.image,
         ingredients: recipe.ingredients,

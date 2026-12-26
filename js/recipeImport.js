@@ -1,11 +1,15 @@
-// Turn a recipe link into a meal-plan entry. Browsers can't read other
-// websites directly (CORS), so the page is fetched through Microlink
-// (https://microlink.io — free tier, no key), which returns the page's title,
-// photo and its schema.org "Recipe" data (ingredients, steps, and — on sites
-// like Gousto — calories and macros per portion).
+// Turn a recipe link (or a Gousto dish name) into a meal-plan entry. Browsers
+// can't read other websites directly (CORS), so it goes through a reader:
 //
-// Privacy: the recipe URL you paste is sent to Microlink; nothing else from
-// the app is. If it can't be read we fall back to just saving the link.
+//  * Gousto: their own recipe data (nutrition per portion, ingredients, method)
+//    read via Jina Reader (https://r.jina.ai — free, ~20 reads a minute).
+//    This is an unofficial Gousto endpoint, so it could change. Gousto's weekly
+//    menu pop-ups have no link of their own, hence lookup by dish name; brand
+//    new dishes may not be in their cookbook yet.
+//  * Other sites: Microlink (https://microlink.io — free tier, only a handful
+//    of reads a day), which returns the page's schema.org "Recipe" data.
+//
+// Privacy: only the recipe link or dish name is sent to those services.
 
 import { saltFromSodium } from "./nutrition.js";
 
@@ -97,6 +101,104 @@ function parseRecipe(ld) {
   };
 }
 
+const READER = "https://r.jina.ai/";
+const GOUSTO_API = "https://production-api.gousto.co.uk/cmsreadbroker/v1/recipe/";
+
+const slugify = (s) =>
+  s
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/['’&]/g, "")
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+
+// The address slugs a typed dish name could live under ("&" is simply dropped
+// from Gousto's addresses, so also try without a typed "and").
+const nameSlugs = (name) => [...new Set([slugify(name), slugify(name.replace(/\band\b/gi, " "))].filter(Boolean))];
+
+const isGousto = (url) => /(^|\.)gousto\.co\.uk$/.test(new URL(url).hostname);
+
+// Only /cookbook/<category>/<recipe> pages are a single recipe.
+function goustoUrlSlug(url) {
+  const parts = new URL(url).pathname.split("/").filter(Boolean);
+  return parts[0] === "cookbook" && parts.length >= 3 ? parts[parts.length - 1] : null;
+}
+
+// Returns the recipe entry, or null if Gousto has no recipe at that slug.
+async function readGousto(slug) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 20000);
+  try {
+    const res = await fetch(READER + GOUSTO_API + encodeURIComponent(slug), {
+      headers: { "X-Return-Format": "text" },
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error(res.status === 429 ? "too many lookups — wait a minute" : `HTTP ${res.status}`);
+    // Plain-text mode is the JSON itself with the method's HTML already turned
+    // into line breaks; those are raw control characters, which JSON.parse
+    // rejects inside strings, so flatten them to spaces first.
+    const text = await res.text();
+    const body = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1).replace(/[\u0000-\u001f]+/g, " ");
+    const json = JSON.parse(body);
+    return json.data?.entry || null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function goustoRecipe(entry, slug) {
+  const n = entry.nutritional_information?.per_portion || {};
+  const grams = (mg) => (mg == null ? null : Math.round(mg / 100) / 10);
+  // Ingredient amounts for the 2-person box, written like Gousto's own list.
+  const two = entry.portion_sizes?.find((p) => p.portions === 2);
+  const counts = new Map((two?.ingredients_skus || []).map((s) => [s.id, s.quantities?.in_box ?? 1]));
+  const ingredients = (entry.ingredients || [])
+    .filter((i) => !two || counts.get(i.gousto_uuid) > 0)
+    .map((i) => {
+      const count = counts.get(i.gousto_uuid) || 1;
+      // Some labels already say how many ("Spring onion x2").
+      return count > 1 && !/\sx\s*\d+$/i.test(i.label) ? `${i.label} x ${count}` : i.label;
+    })
+    .concat((entry.basics || []).map((b) => b.title));
+  const images = entry.media?.images || [];
+  const steps = [...(entry.cooking_instructions || [])]
+    .sort((a, b) => a.order - b.order)
+    .map((s) => String(s.instruction || "").replace(/<[^>]+>/g, " ").replace(/\s+/g, " ").trim())
+    .filter(Boolean);
+  return {
+    url: `https://www.gousto.co.uk/cookbook/recipes/${slug}`,
+    host: "gousto.co.uk",
+    name: entry.title,
+    image: (images.find((i) => i.width === 700) || images[0])?.image || null,
+    description: entry.description || null,
+    calories: n.energy_kcal ?? null,
+    protein: grams(n.protein_mg),
+    carbs: grams(n.carbs_mg),
+    fat: grams(n.fat_mg),
+    fibre: grams(n.fibre_mg),
+    sugar: grams(n.carbs_sugars_mg),
+    salt: grams(n.salt_mg),
+    ingredients,
+    steps,
+    timeMin: entry.prep_times?.for_2 || null,
+    servingsText: "2 servings",
+    serves: 2,
+    hasNutrition: n.energy_kcal != null,
+  };
+}
+
+async function findGousto(slugs) {
+  for (const slug of slugs) {
+    const entry = await readGousto(slug);
+    if (entry) return goustoRecipe(entry, slug);
+  }
+  return null;
+}
+
+const NOT_IN_COOKBOOK =
+  "Gousto's cookbook has no recipe by that name (brand new menu dishes often aren't there yet). Check the spelling, type the nutrition in from Gousto's pop-up, or tap “Estimate nutrition with AI”.";
+
 async function callMicrolink(url, prerender) {
   const q = new URLSearchParams({ url });
   if (prerender) q.set("prerender", "true");
@@ -119,11 +221,34 @@ async function callMicrolink(url, prerender) {
   }
 }
 
+// `input` is a recipe link or a Gousto dish name; `name` is the meal name
+// already typed, used when the link is Gousto's menu (or there's no link).
 // Returns { url, host, name, image, description, calories, protein, carbs,
-// fat, ingredients, steps, timeMin, servingsText, hasNutrition }.
-export async function fetchRecipe(rawUrl) {
-  const url = cleanUrl(rawUrl);
-  if (!url) throw new Error("That doesn't look like a web link");
+// fat, fibre, sugar, salt, ingredients, steps, timeMin, servingsText, serves,
+// hasNutrition }.
+export async function fetchRecipe(input, { name = "" } = {}) {
+  const text = (input || "").trim();
+  const url = text && !/\s/.test(text) ? cleanUrl(text) : null;
+  const dish = (url ? name : text || name).trim();
+
+  if (!url || isGousto(url)) {
+    const slug = url ? goustoUrlSlug(url) : null;
+    if (!slug && !dish) {
+      throw new Error(
+        "That link is Gousto's menu, not one recipe (the menu pop-ups don't have their own link). Type the dish name in “Meal name”, then tap Fetch."
+      );
+    }
+    let found = null;
+    try {
+      found = await findGousto(slug ? [slug] : nameSlugs(dish));
+    } catch (err) {
+      // For a real recipe link we can still try the general reader below.
+      if (!slug) throw new Error(`Couldn't reach Gousto's recipes just now (${err.message}). Try again shortly.`);
+    }
+    if (found) return found;
+    if (!slug) throw new Error(NOT_IN_COOKBOOK);
+  }
+
   let data;
   try {
     data = await callMicrolink(url, false);
